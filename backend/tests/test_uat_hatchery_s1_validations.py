@@ -132,6 +132,7 @@ async def test_el_despacho_de_pollitos_exige_destino(client, auth_headers, seede
     """`OD-10.b`: sin destino no hay traspaso. Regla anterior que ninguna prueba fijaba (mutante M09)."""
     lot_id = await _lote("HS1-V-DEST", seeded_ids)
     r = await client.post("/api/v1/lots/chick-batches", headers=auth_headers,
-                          json={"hatchery_lot_id": lot_id})
+                          json={"hatchery_lot_id": lot_id, "quantity_dispatched": 10,
+                                "dispatch_date": recent_event_date()})
     assert r.status_code == 422, r.text
     assert "destino del despacho es obligatorio" in r.text
