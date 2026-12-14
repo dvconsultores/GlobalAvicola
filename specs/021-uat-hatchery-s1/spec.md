@@ -1,7 +1,7 @@
 # SPEC 021 · UAT Incubadora — Sesión 1 (08-12-2026)
 
 Misión `GA-UAT-HATCHERY-S1-2026-12-08-INTEGRAL`. Fuente: informe de Yolinel Cortez (17 páginas) y mandato del Owner.
-Línea base: `develop` `28fdf1f` (= contenido de `main` `f0459ea`). Estado: **PROPOSED** (ninguna decisión nueva está RATIFIED).
+Línea base: `develop` `28fdf1f` (= contenido de `main` `f0459ea`). Estado: **IMPLEMENTADA** la parte confirmada · certificación local parcial (`audit/ga-uat-hatchery-s1-2026-12-08/`). Ninguna decisión nueva está RATIFIED.
 
 ## 1 · Clasificación inicial (análisis de código; la reproducción son los tests RED de cada bloque)
 
