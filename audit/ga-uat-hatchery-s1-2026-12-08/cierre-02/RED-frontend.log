@@ -1,0 +1,63 @@
+
+ RUN  v4.1.11 /home/maria/Proyectos/GlobalAvicola/frontend
+
+ ❯ src/pages/operations/__tests__/uatHS1.hatcheryForm.test.tsx (11 tests | 3 failed) 1733ms
+     × la granja elegida en otra operación no viaja en una de incubación 198ms
+     × la incubadora elegida en otra operación no viaja en una de granja 193ms
+     × el reintento idéntico repite la clave; si cambian los datos, la clave es otra 144ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 3 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  src/pages/operations/__tests__/uatHS1.hatcheryForm.test.tsx > GA-UAT-HATCHERY-S1 · cierre 02 · nada se arrastra de otra operación > la granja elegida en otra operación no viaja en una de incubación
+AssertionError: expected 7 to be undefined
+
+- Expected:
+undefined
+
++ Received:
+7
+
+ ❯ src/pages/operations/__tests__/uatHS1.hatcheryForm.test.tsx:182:29
+    180|     cambio('hatchery_params.0.quantity_loaded', '500')
+    181|     const payload = await enviar()
+    182|     expect(payload.farm_id).toBeUndefined()
+       |                             ^
+    183|   })
+    184|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/3]⎯
+
+ FAIL  src/pages/operations/__tests__/uatHS1.hatcheryForm.test.tsx > GA-UAT-HATCHERY-S1 · cierre 02 · nada se arrastra de otra operación > la incubadora elegida en otra operación no viaja en una de granja
+AssertionError: expected '[{"turning":false,"hatchery_id":1}]' not to contain 'hatchery_id'
+
+Expected: "hatchery_id"
+Received: "[{"turning":false,"hatchery_id":1}]"
+
+ ❯ src/pages/operations/__tests__/uatHS1.hatcheryForm.test.tsx:195:63
+    193|     cambio('water_liters', '100')
+    194|     const payload = await enviar()
+    195|     expect(JSON.stringify(payload.hatchery_params ?? [])).not.toContai…
+       |                                                               ^
+    196|   })
+    197|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/3]⎯
+
+ FAIL  src/pages/operations/__tests__/uatHS1.hatcheryForm.test.tsx > GA-UAT-HATCHERY-S1 · cierre 02 · nada se arrastra de otra operación > el reintento idéntico repite la clave; si cambian los datos, la clave es otra
+AssertionError: expected '364dc5e1-bcdd-4fe8-8788-7bb41e890d80' not to be '364dc5e1-bcdd-4fe8-8788-7bb41e890d80' // Object.is equality
+ ❯ src/pages/operations/__tests__/uatHS1.hatcheryForm.test.tsx:217:43
+    215|     const [primero, reintento, corregido] = enviosDe()
+    216|     expect(reintento.idempotency_key).toBe(primero.idempotency_key)
+    217|     expect(corregido.idempotency_key).not.toBe(primero.idempotency_key)
+       |                                           ^
+    218|   })
+    219| })
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/3]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  3 failed | 8 passed (11)
+   Start at  16:43:29
+   Duration  2.89s (transform 279ms, setup 52ms, import 510ms, tests 1.73s, environment 482ms)
+

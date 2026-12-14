@@ -13,7 +13,7 @@ Informe de origen: `SESION 1 - REVISION GESTION AVICOLA - INCUBADORA - 08-12-202
 | HAT-S1-02 | 2-3 | CONFIRMED_UI_DEFECT | FIXED | Etiquetas fijas; el reporte no resolvía la apertura | — | identity; `uatHS1.displays` | 06 | R2 |
 | HAT-S1-03 | 4 | CONFIRMED_PRODUCT_DEFECT | FIXED | Filtro por tipo de evento, en el navegador y después de paginar | — | `..._history_filter.py`; `uatHS1.filters`; E2E | 07 | R3 |
 | HAT-S1-04 | 4, 8 | CONFIRMED_UI_DEFECT | FIXED | Revisión y Aprobaciones guardaban filtros solo en memoria | — | `uatHS1.filters`; E2E | 07 | R4 |
-| HAT-S1-05 | 5 | EXPECTED_BEHAVIOR | SIN CAMBIO · decisión pendiente | `R-221`: la inspección sin lote nace con unidad `hatchery` | DEC-01 | — | — | R5 |
+| HAT-S1-05 | 5 | EXPECTED_BEHAVIOR | SIN CAMBIO · regla ratificada | `R-221`: la inspección sin lote nace con unidad `hatchery` | DEC-01 | — | — | R5 |
 | HAT-S1-06 | 5 | CONFIRMED_DATA_INTEGRITY_DEFECT | FIXED | El formulario enviaba la granja vacía; la máquina elegida quedaba oculta tras el galpón del lote | — | identity; `uatHS1.hatcheryForm`; E2E | 04 | R6 |
 | HAT-S1-07 | 6 | CONFIRMED_UI_DEFECT | FIXED | Etiquetas fijas; planta y máquina no se mostraban | — | identity; E2E | 04 | R6 |
 | HAT-S1-08 | 7 | CONFIGURATION_DEFECT | FIXED · **no verificado en contenedor** | La imagen no creaba `/app/media` para el usuario de la aplicación (lectura de código: no hay Docker local) | — | `..._evidences.py`; E2E | 03 | R7 |
@@ -57,3 +57,28 @@ Con decisión pendiente: 05, 11, 14, 16, 17, 18, 19, 20.
 | X-04 | Los lotes de incubadora de carga inicial no pueden registrar recepción ni despacho (`BR-08` exige granja y galpón) | ABIERTO · DEC-08 (confirmado por lectura de código, `validate_farm_house`; sin prueba) |
 | X-05 | La pantalla de revisión no lista adjuntos ni enlaza al detalle de la operación (comportamiento anterior) | ABIERTO · propuesta de mejora |
 | X-06 | El rol revisor de las semillas de prueba tiene `review:review` pero no `review:read`, que la pantalla exige | ABIERTO · revisar la configuración de roles reales |
+
+## Cierre 02 (14-12-2026) — trazabilidad de los 16 corregidos
+
+`1ed906e` corrige además tres defectos que introdujo la primera implementación (ver `CIERRE_02.md`). HAT-S1-05 pasa a comportamiento **ratificado** (`OD-10.c`, `R-221`).
+
+| ID | FIX_EXISTS_IN_DEVELOP | FIX_HAS_AUTOMATED_TEST | FIX_IS_VISIBLE_IN_UAT | FIX_PRESERVES_PREVIOUS_CONTRACT |
+|---|---|---|---|---|
+| 01 | Sí | identity | No verificable | Sí |
+| 02 | Sí | identity · displays | No verificable | Sí |
+| 03 | Sí | history_filter · filters · E2E | No verificable | Sí |
+| 04 | Sí | filters · E2E | No verificable | Sí |
+| 06 | Sí | identity · hatcheryForm · E2E | No verificable | Sí, tras `1ed906e` |
+| 07 | Sí | identity · E2E | No verificable | Sí |
+| 08 | Sí | evidences · closure · E2E | No verificable | Sí |
+| 09 | Sí | identity · E2E | No verificable | Sí |
+| 10 | Sí | displays · E2E | No verificable | Sí |
+| 12 | Sí | displays · E2E | No verificable | Sí |
+| 13 | Sí | validations · E2E | No verificable | Sí |
+| 14 | Sí | validations · E2E | No verificable | Sí |
+| 15 | Sí | validations · E2E | No verificable | Sí |
+| 17 | Sí | validations · hatcheryForm · E2E | No verificable | Sí |
+| 18 | Sí | validations · E2E | No verificable | Sí |
+| 21 | Sí | identity · E2E | No verificable | Sí, tras `1ed906e` |
+
+«No verificable»: UAT no responde. Ninguno se clasifica como verificado en UAT.

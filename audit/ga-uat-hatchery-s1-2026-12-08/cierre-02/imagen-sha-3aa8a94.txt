@@ -1,0 +1,7 @@
+TAG sha-3aa8a94
+revision 3aa8a94b18ea7c3ebca408d695bb6163ef97efee
+User 'avicola' | WorkingDir /app
+env ['GA_GIT_SHA=3aa8a94b18ea7c3ebca408d695bb6163ef97efee']
+/app: uid=0 gid=0 modo=0o755 dir
+/app/media: uid=999 gid=999 modo=0o755 dir
+usuario de ejecucion: avicola uid=999 gid=999

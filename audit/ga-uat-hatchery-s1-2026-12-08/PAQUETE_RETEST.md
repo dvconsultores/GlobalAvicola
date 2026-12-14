@@ -1,35 +1,71 @@
 # Incubadora — segunda revisión (Yolinel)
 
-**Antes de empezar:** el ambiente de pruebas `avicola.globaldv.net` no está respondiendo. La revisión puede empezar cuando el administrador lo restablezca y confirme que tiene esta versión. Las correcciones **todavía no están** en `avicola.liderpollo.online`.
+**Ambiente de pruebas:** https://avicola.globaldv.net
+**Versión:** la que contiene `1ed906e` o una posterior de `develop`.
 
-Anote en cada punto: ✅ bien · ❌ mal (con captura) · ❓ dudas.
+> **Todavía no puede empezar.** La dirección de pruebas no está respondiendo. El administrador debe restablecerla y confirmar la versión. Las correcciones **tampoco están** en `avicola.liderpollo.online`.
 
-## Qué revisar
+## Qué revisar cuando esté disponible
 
-| N.º | Qué hacer | Qué debe ver |
-|---|---|---|
-| R1 | Abra **Lotes** | Los lotes de incubadora muestran el nombre de la planta |
-| R2 | Abra un lote de incubadora y su **reporte** (PDF y Excel) | Dice «Granja / Incubadora» y «Galpón / Máquina» |
-| R3 | En **Historial**, filtre por la etapa Incubadora | Solo registros de incubadora |
-| R4 | Aplique filtros, abra un registro y pulse **Volver**; luego entre desde el menú | Al volver se conservan; desde el menú empiezan vacíos |
-| R6 | Registre una clasificación y una carga con incubadora; abra el detalle | Aparecen la planta y la incubadora elegida |
-| R7 | En el detalle de un registro, adjunte un PDF y descárguelo | Se guarda sin error |
-| R8 | Con otro usuario, abra ese registro en **Revisión** | Planta, máquina y cantidades cargadas o transferidas |
-| R9 | Intente corregir un despacho de pollitos a más de lo nacido | El sistema lo rechaza y explica por qué |
-| R10 | Mire una clasificación en detalle y en revisión | Las clases de huevo están en español |
-| R11 | Intente guardar vacíos: inspección, recepción, clasificación, ovoscopia y transferencia | Ninguno se guarda; el mensaje dice qué falta |
+Anote en cada punto: ✅ bien · ❌ mal (con captura) · ❓ duda. Son 10 pruebas; no hace falta repetir el informe completo.
+
+| Prueba | Hallazgos | Qué hacer | Qué debe ver |
+|---|---|---|---|
+| P1 | 01, 02, 21 | Abra **Lotes** y el reporte de un lote de incubadora (PDF y Excel) | El nombre de la planta, con «Granja / Incubadora» y «Galpón / Máquina» |
+| P2 | 03, 04 | En **Historial** filtre por Incubadora, abra un registro y pulse **Volver**; luego entre desde el menú | Solo incubadora; al volver se conserva el filtro; desde el menú empieza vacío |
+| P3 | 06, 07, 09 | Registre una clasificación y una carga eligiendo la incubadora; abra el detalle | La planta y la incubadora que eligió |
+| P4 | 08 | En el detalle de un registro adjunte un PDF, salga, vuelva a entrar y descárguelo | Se guarda y se descarga. Un archivo que no sea de verdad un PDF o una imagen se rechaza |
+| P5 | 08, 10 | Con la persona que revisa, abra el registro en **Revisión** y el adjunto desde **Historial** | Planta, máquina y cantidades en Revisión; el adjunto en el detalle |
+| P6 | 12 | Mire una clasificación en detalle y en revisión | Las clases de huevo en español |
+| P7 | 13, 14, 15, 17, 18 | Intente guardar vacíos: inspección, recepción, clasificación, ovoscopia y transferencia | No se guardan y el mensaje dice qué falta |
+| P8 | 11 | Intente corregir un despacho de pollitos a más de lo nacido | Se rechaza y explica por qué |
+| P9 | Nuevo | En **Reproductoras**, registre un despacho de huevos con incubadora destino | La columna **Granja** muestra su granja, no la planta de destino |
+| P10 | 05 | Registre una inspección de incubadora sin lote | No aparece en «Pendientes por clasificar»; es lo esperado |
 
 El adjunto se ve en el detalle del registro (Historial), no en la pantalla de Revisión.
 
-## Necesitamos su decisión
+**Lo que todavía no se puede probar:** recepción de huevos y despacho de pollitos en lotes que vienen de la **carga inicial**. El sistema pide una granja que esos lotes no tienen. Depende de la decisión 1 (`DEC-08`). Para probar el recorrido completo use un lote creado con granja y galpón.
 
-| N.º | Pregunta | Nuestra recomendación |
+## Estado de los 21 hallazgos
+
+| Hallazgo | Resultado | Nota |
 |---|---|---|
-| 1 (urgente) | Los lotes de incubadora de la carga inicial no tienen granja ni galpón y hoy no pueden registrar recepción ni despacho. ¿La planta cuenta como ubicación? | Sí |
-| 2 (R5) | ¿La inspección sin lote debe aparecer en «Pendientes por clasificar»? | No |
-| 3 (R9) | ¿Se deben poder corregir cantidades de huevos ya registradas? | Sí, en una entrega aparte; mientras, anular y registrar de nuevo |
-| 4 | En la recepción de huevos, ¿qué datos son obligatorios? | Planta y granja de origen |
-| 5 (R12) | En carga y transferencia, ¿es obligatoria la máquina? ¿Se puede transferir más de lo cargado? | Máquina sí; el tope, según el proceso real |
-| 6 | En ovoscopia, ¿es obligatorio el día? | Sí |
-| 7 (R13) | Si nacen 200, ¿sanos + débiles deben sumar 200? ¿Qué pasa con los demás? | Sí, si no existe otra categoría |
-| 8 (R14) | ¿Es obligatorio el destino del despacho de pollitos? ¿Hay ventas a terceros? | Sí: granja propia o cliente externo |
+| HAT-S1-01 | BLOQUEADO_POR_INFRAESTRUCTURA | Corregido, sin verificar en pruebas |
+| HAT-S1-02 | BLOQUEADO_POR_INFRAESTRUCTURA | Corregido, sin verificar en pruebas |
+| HAT-S1-03 | BLOQUEADO_POR_INFRAESTRUCTURA | Corregido, sin verificar en pruebas |
+| HAT-S1-04 | BLOQUEADO_POR_INFRAESTRUCTURA | Corregido, sin verificar en pruebas |
+| HAT-S1-05 | COMPORTAMIENTO_ESPERADO | Regla ya ratificada |
+| HAT-S1-06 | BLOQUEADO_POR_INFRAESTRUCTURA | Corregido, sin verificar en pruebas |
+| HAT-S1-07 | BLOQUEADO_POR_INFRAESTRUCTURA | Corregido, sin verificar en pruebas |
+| HAT-S1-08 | BLOQUEADO_POR_INFRAESTRUCTURA | Corregido; falta probar en el servidor |
+| HAT-S1-09 | BLOQUEADO_POR_INFRAESTRUCTURA | Corregido, sin verificar en pruebas |
+| HAT-S1-10 | BLOQUEADO_POR_INFRAESTRUCTURA | Corregido, sin verificar en pruebas |
+| HAT-S1-11 | PENDIENTE_DECISION_FUNCIONAL | Corregir huevos: decisión 2. La corrección de aves ya está protegida |
+| HAT-S1-12 | BLOQUEADO_POR_INFRAESTRUCTURA | Corregido, sin verificar en pruebas |
+| HAT-S1-13 | BLOQUEADO_POR_INFRAESTRUCTURA | Corregido, sin verificar en pruebas |
+| HAT-S1-14 | BLOQUEADO_POR_INFRAESTRUCTURA | Cantidad corregida; otros datos: decisión 6 |
+| HAT-S1-15 | BLOQUEADO_POR_INFRAESTRUCTURA | Corregido, sin verificar en pruebas |
+| HAT-S1-16 | PENDIENTE_DECISION_FUNCIONAL | Decisión 5 |
+| HAT-S1-17 | BLOQUEADO_POR_INFRAESTRUCTURA | Corregido; el día sigue opcional |
+| HAT-S1-18 | BLOQUEADO_POR_INFRAESTRUCTURA | Cantidad corregida; máquina y tope: decisión 5 |
+| HAT-S1-19 | PENDIENTE_DECISION_FUNCIONAL | Decisión 4 |
+| HAT-S1-20 | PENDIENTE_DECISION_FUNCIONAL | Decisión 3 |
+| HAT-S1-21 | BLOQUEADO_POR_INFRAESTRUCTURA | Corregido, sin verificar en pruebas |
+
+**Total:** 16 corregidos en espera de verificación, 1 comportamiento esperado, 4 pendientes de decisión.
+
+Las decisiones, con nuestra recomendación para cada una, están en `DECISIONES_PENDIENTES.md`.
+
+## Capturas de referencia
+
+Son de una copia local de prueba, **no** del ambiente de pruebas: carpeta `cierre-02/capturas/`.
+
+## Para el administrador
+
+1. `avicola.globaldv.net` responde por HTTP con la página por defecto del proxy y rechaza HTTPS con «unrecognized name»: falta (o está desactivada) la entrada de ese dominio en el proxy inverso, y con ella su certificado. `globaldv.net`, en la misma IP, funciona.
+2. Recrear la entrada del dominio con su certificado, apuntando al contenedor del frontend (puerto 3005 del servidor según `docker-compose.yml`).
+3. En el servidor, actualizar a las imágenes `:dev`: `docker compose -f docker-compose.yml -f docker-compose.develop.yml pull && docker compose -f docker-compose.yml -f docker-compose.develop.yml up -d`
+4. Comprobar la versión: `scripts/verify_runtime_sha.sh https://avicola.globaldv.net <SHA de develop>`
+5. Si al adjuntar aparece «el almacenamiento no está disponible», el volumen conserva permisos antiguos: ejecutar una vez `docker compose exec -u root backend chown -R avicola:avicola /app/media`.
+
+Riesgos: el paso 3 reinicia los servicios de pruebas; el paso 5 cambia propietarios solo dentro del volumen de adjuntos. Ninguno toca producción.

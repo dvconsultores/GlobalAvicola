@@ -1,0 +1,10 @@
+SHA de restauración: 1ed906e923dd6cf9e81254c4922356cde5809b85
+DETECTADO · C01 los parámetros de incubadora vuelven a bastar para ser de planta · =================== 2 failed, 10 passed, 1 warning in 12.06s ===================
+DETECTADO · C02 arrastrar la granja en la carga de incubación · Tests  2 failed | 10 passed (12)
+DETECTADO · C03 arrastrar la granja en la recepción de huevos · Tests  1 failed | 11 passed (12)
+DETECTADO · C04 arrastrar la incubadora elegida · Tests  1 failed | 11 passed (12)
+DETECTADO · C05 clave de envío fija · Tests  1 failed | 11 passed (12)
+DETECTADO · C06 admitir cualquier RIFF como WebP · ==================== 1 failed, 7 passed, 1 warning in 7.67s ====================
+DETECTADO · C07 dejar el fichero a medias · ==================== 1 failed, 7 passed, 1 warning in 7.76s ====================
+DETECTADO · C08 adjuntar con solo permiso de lectura · =================== 1 failed, 6 passed, 1 warning in 10.42s ====================
+DETECTADO · C09 bandeja de revisión sin exigir review:read · =================== 1 failed, 6 passed, 1 warning in 11.17s ====================

@@ -39,6 +39,7 @@ Hallazgos adicionales: **X-01** la corrección de aves omite validaciones (`chic
 
 ### A · Identidad y presentación (01, 02, 06, 07, 09, 10, 12, 21)
 - A1 La planta visible se resuelve en lectura, sin migración y sin coincidencia por nombre. Eventos de incubadora: `hatchery_params.hatchery_id` (o la planta de su máquina) → `event.farm_id` → `lot.farm_id` → `hatchery_openings.hatchery_id`. Lotes: `farm_id` → apertura. Sin dato: vacío. Otros módulos no cambian.
+- A1-bis (cierre 02) «Evento de incubadora» = lote de incubadora **o** operación de la etapa incubadora. Tener parámetros de incubadora no basta: `egg_dispatch` guarda ahí la incubadora destino y su origen sigue siendo la granja. Las operaciones de incubación no toman la granja ni la planta elegidas en otra operación; la clave de reintento acompaña al contenido.
 - A2 Galpón/Máquina en eventos de incubadora: máquina declarada por el evento → nave registrada → máquina de la apertura. En lotes: nave → máquina de la apertura. Nunca inferida.
 - A3 Los eventos nuevos de incubadora guardan la granja del lote. El filtro de granja incluye eventos sin `farm_id` cuyo lote es de esa granja.
 - A4 Etiquetas «Granja / Incubadora» y «Galpón / Máquina» en lote, reporte, PDF, Excel y detalle de incubadora, y en las cabeceras de listas mixtas. Reproductoras, Progenitoras y Engorde conservan «Granja» y «Galpón» en sus detalles.
@@ -87,3 +88,7 @@ Mínimos implementados por el mandato (inspección con contenido, cantidad en re
 
 ## 4 · Fuera de alcance
 Migraciones, sistema de capacidad de máquinas, `main`, producción, PR, `.github/workflows`.
+
+## 5 · Cierre 02 (14-12-2026)
+
+Revisión del delta, correcciones `1ed906e`, reproducción de X-04, permisos y diagnóstico de UAT: `audit/ga-uat-hatchery-s1-2026-12-08/CIERRE_02.md`. Resultado `BLOCKED` para UAT; X-04 sigue a la espera de `DEC-08`. X-07 (una corrección puede vaciar una inspección) queda señalado, sin reproducir.
