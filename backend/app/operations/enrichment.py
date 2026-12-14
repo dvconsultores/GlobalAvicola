@@ -25,8 +25,13 @@ from ..masters.models import Farm, Hatchery, Hatcher, House, Incubator, Lot
 
 __all__ = ["anotar_nombres", "anotar_nombres_de_lotes", "predicado_de_granja", "ubicacion_de_lote"]
 
-#: Tipos de evento que ya son de planta aunque el lote no lo declare ni haya parámetros.
-TIPOS_DE_PLANTA = ("hatchery_inspection", "egg_reception_hatchery")
+#: Operaciones de la etapa incubadora: ocurren en la planta aunque el lote sea de otra cadena.
+#: Los parámetros de incubadora por sí solos no bastan: `egg_dispatch` guarda en ellos la
+#: incubadora **destino** y su origen sigue siendo la granja.
+TIPOS_DE_PLANTA = (
+    "egg_reception_classification", "egg_reception_hatchery", "incubation_load", "ovoscopy",
+    "transfer_to_hatcher", "birth_registration", "chick_dispatch", "hatchery_inspection",
+)
 #: `bird_type` de un lote de planta incubadora.
 TIPO_DE_AVE_PLANTA = "hatchery"
 
@@ -126,6 +131,7 @@ async def anotar_nombres(db, eventos: list) -> None:
             select(HatcheryParams.event_id, HatcheryParams.hatchery_id,
                    HatcheryParams.incubator_id, HatcheryParams.hatcher_id)
             .where(HatcheryParams.event_id.in_(event_ids))
+            .order_by(HatcheryParams.id)
         )
         for eid, planta_id, incub_id, naced_id in filas.all():
             parametros.setdefault(eid, (planta_id, incub_id, naced_id))
@@ -183,7 +189,6 @@ async def anotar_nombres(db, eventos: list) -> None:
 
         es_planta = (
             ev.lot_bird_type == TIPO_DE_AVE_PLANTA
-            or params is not None
             or _valor(getattr(ev, "event_type", None)) in TIPOS_DE_PLANTA
         )
         if not es_planta:

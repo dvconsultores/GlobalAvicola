@@ -306,3 +306,49 @@ async def test_la_maquina_declarada_prevalece_sobre_la_nave(client, auth_headers
     r = await client.get(f"/api/v1/operations/{evento_id}", headers=auth_headers)
     assert r.status_code == 200, r.text
     assert r.json()["house_name"] == nombre_incubadora
+
+
+# ── (10) · cierre 02: la incubadora *destino* no es la granja del evento ─────
+
+async def _con_parametros(evento_id: int, ids: dict) -> None:
+    async with database.async_session() as s:
+        s.add(HatcheryParams(event_id=evento_id, hatchery_id=ids["hatchery_id"],
+                             incubator_id=ids["incubator_id"]))
+        await s.commit()
+
+
+async def _ubicacion_del_lote_de_reproductoras() -> tuple[int, int, str, str]:
+    async with database.async_session() as s:
+        lote = await s.get(Lot, LOTE_REPRODUCTORAS)
+        granja = await s.get(Farm, lote.farm_id)
+        nave = await s.get(House, lote.house_id)
+        return granja.id, nave.id, granja.name, nave.name
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("tipo", [EventType.EGG_DISPATCH, EventType.WEIGHT_RECORDING])
+async def test_parametros_de_incubadora_no_convierten_un_evento_de_granja_en_de_planta(
+        client, auth_headers, seeded_ids, tipo):
+    """El despacho de huevos guarda la incubadora **destino**: el origen sigue siendo la granja."""
+    ids = await preparar(seeded_ids)
+    farm_id, house_id, granja, nave = await _ubicacion_del_lote_de_reproductoras()
+    evento_id = await _evento(LOTE_REPRODUCTORAS, seeded_ids, tipo=tipo,
+                              farm_id=farm_id, house_id=house_id)
+    await _con_parametros(evento_id, ids)
+
+    detalle = (await client.get(f"/api/v1/operations/{evento_id}", headers=auth_headers)).json()
+    assert (detalle["farm_name"], detalle["house_name"]) == (granja, nave)
+
+
+@pytest.mark.asyncio
+async def test_una_operacion_de_incubacion_muestra_la_planta_aunque_el_lote_sea_de_otra_cadena(
+        client, auth_headers, seeded_ids):
+    ids = await preparar(seeded_ids)
+    farm_id, house_id, _granja, _nave = await _ubicacion_del_lote_de_reproductoras()
+    evento_id = await _evento(LOTE_REPRODUCTORAS, seeded_ids, tipo=EventType.INCUBATION_LOAD,
+                              farm_id=farm_id, house_id=house_id)
+    await _con_parametros(evento_id, ids)
+
+    detalle = (await client.get(f"/api/v1/operations/{evento_id}", headers=auth_headers)).json()
+    assert detalle["farm_name"] == await _nombre_planta(ids["hatchery_id"])
+    assert detalle["house_name"] == await _nombre_maquina(Incubator, ids["incubator_id"])

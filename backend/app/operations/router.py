@@ -454,7 +454,9 @@ async def upload_evidence(
     content = await file.read()
     if len(content) > _MAX_SIZE:
         raise HTTPException(status_code=400, detail="Archivo demasiado grande (máx. 10 MB)")
-    if not content.startswith(_FIRMAS[file.content_type]):
+    # WebP comparte el prefijo `RIFF` con WAV y AVI: la marca va en los bytes 8-11.
+    if not content.startswith(_FIRMAS[file.content_type]) or (
+            file.content_type == "image/webp" and content[8:12] != b"WEBP"):
         raise HTTPException(status_code=400, detail="El contenido del archivo no corresponde a su tipo")
 
     svc = _service(db, current_user)
@@ -476,6 +478,10 @@ async def upload_evidence(
             await f.write(content)
     except OSError as exc:
         logger.error("Almacenamiento de adjuntos no disponible: %s", type(exc).__name__)
+        try:
+            os.remove(file_path)  # una escritura interrumpida no deja un fichero a medias
+        except OSError:
+            pass
         raise HTTPException(
             status_code=503,
             detail="No se pudo guardar el adjunto: el almacenamiento no está disponible. Avise al administrador.",

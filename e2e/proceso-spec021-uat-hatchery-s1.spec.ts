@@ -160,6 +160,7 @@ test('adjunto · PDF desde la pantalla y descarga', async ({ page, request }) =>
   ])
   expect(subida.status(), await subida.text()).toBe(201)
   const adjunto = await subida.json()
+  ids.adjunto = adjunto.id
   await expect(page.getByText('acta-incubadora.pdf').first()).toBeVisible()
   await page.getByText('acta-incubadora.pdf').first().scrollIntoViewIfNeeded()
   await capturar(page, '03-adjunto-pdf')
@@ -202,6 +203,13 @@ test('revisión · otro usuario ve planta, cantidades y clases, y completa la re
   // X-05: la pantalla de revisión no lista adjuntos; el revisor los abre en el detalle.
   await page.goto(`/operations/${ids.incubation_load}`)
   await expect(page.getByText('acta-incubadora.pdf').first()).toBeVisible()
+  const ruta = `${API}/operations/${ids.incubation_load}/evidences`
+  const bajada = await request.get(`${ruta}/${ids.adjunto}/download`, { headers: revisor })
+  expect(bajada.status(), 'el revisor descarga el adjunto').toBe(200)
+  const subidaDelRevisor = await request.post(ruta, {
+    headers: revisor, multipart: { file: { name: 'x.pdf', mimeType: 'application/pdf', buffer: PDF } },
+  })
+  expect(subidaDelRevisor.status(), 'revisar no autoriza a adjuntar').toBe(403)
 
   await page.goto(`/review/${ids.egg_reception_classification}`)
   await expect(page.getByText(/Sucio/).first()).toBeVisible()
@@ -260,4 +268,29 @@ test('filtros · etapa en el servidor, se conservan al volver y el menú los lim
   )).toBe(0)
   await page.goto('/operations')
   await expect(page.locator('select').first()).toHaveValue('')
+})
+
+test('adjunto · un archivo que no es lo que dice se rechaza y el PDF sigue tras salir y entrar', async ({ page, request }) => {
+  await entrar(page, 'admin')
+  await page.goto(`/operations/${ids.ovoscopy}`)
+  const [rechazo] = await Promise.all([
+    page.waitForResponse((r) => r.request().method() === 'POST' && r.url().includes('/evidences')),
+    page.locator('input[type="file"]').setInputFiles({
+      name: 'falso.pdf', mimeType: 'application/pdf', buffer: Buffer.from('<html>no soy un pdf</html>'),
+    }),
+  ])
+  expect(rechazo.status()).toBe(400)
+  await expect(page.getByText(/no corresponde a su tipo|error/i).first()).toBeVisible()
+  await page.reload()
+  await expect(page.getByText('Día de ovoscopía: 10')).toBeVisible()
+  await expect(page.getByText('falso.pdf')).toHaveCount(0)
+
+  await page.evaluate(() => { sessionStorage.clear(); localStorage.clear() })
+  await entrar(page, 'admin')
+  await page.goto(`/operations/${ids.incubation_load}`)
+  await expect(page.getByText('acta-incubadora.pdf').first()).toBeVisible()
+  const bajada = await request.get(
+    `${API}/operations/${ids.incubation_load}/evidences/${ids.adjunto}/download`, { headers: cab })
+  expect(bajada.status()).toBe(200)
+  expect((await bajada.body()).equals(PDF)).toBeTruthy()
 })

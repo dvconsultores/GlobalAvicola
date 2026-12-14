@@ -308,8 +308,8 @@ export default function OperationFormPage() {
  const cadenaDelLote = eventType === 'bird_reception' ? (selectedLot?.bird_type ?? null) : null
  const esperandoLoteParaOc = eventType === 'bird_reception' && !cadenaDelLote
  const recepcionPorTransferencia = watch('extra_data.reception_source' as any) === 'transfer'
-  const claveDeEnvio = useRef<string>(
-    globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`)
+  // La clave acompaña al contenido: un reintento idéntico la repite; datos distintos, otra.
+  const envioPrevio = useRef<{ contenido: string; clave: string } | null>(null)
  // Las órdenes de traslado no llevan cadena derivada: el filtro/etiqueta es sólo de compra.
  const usaOrdenesDeTraslado = eventType === 'egg_dispatch' || eventType === 'egg_reception_hatchery' ||
  (eventType === 'bird_reception' && recepcionPorTransferencia)
@@ -481,10 +481,12 @@ export default function OperationFormPage() {
           lote: selectedLot,
           filas: filasUbicacion,
           houseSeleccionado: eventHouseId,
-          granjaSeleccionada: selectedFarmId,
+          // La etapa incubadora no tiene selector de granja: la de otra operación no se arrastra.
+          granjaSeleccionada: isHatcheryStage ? null : selectedFarmId,
           galpones: houses,
         })
-        const derivedFarmId = ubicacion.farm_id ?? selectedFarmId ?? selectedLot?.farm_id ?? undefined
+        const derivedFarmId = ubicacion.farm_id
+          ?? (isHatcheryStage ? undefined : selectedFarmId) ?? selectedLot?.farm_id ?? undefined
         const derivedHouseId = ubicacion.house_id ?? undefined
         // `R-190` · C-03: la ubicación obligatoria se exige en cliente — sin petición y con mensaje
         // claro cuando falta (la recepción F-01e conserva su ausencia-no-inventada).
@@ -611,7 +613,7 @@ export default function OperationFormPage() {
  let paramsIncubadora = serializarParamsDeIncubadora(
  (data.hatchery_params || []).map(({ machine_type: _mt, ...hp }: any) => hp), // strip UI-only machine_type
  )
- if (selectedHatcheryId) {
+ if (selectedHatcheryId && isHatcheryStage) {
  // `R-194` · B-22: la incubadora elegida viaja en la fila (`hatchery_id`); la tenencia la
  // verifica el servidor contra el catálogo de la empresa.
  if (paramsIncubadora.length === 0) paramsIncubadora = [{}]
@@ -635,7 +637,14 @@ export default function OperationFormPage() {
  house_inspections: undefined, // strip UI-only field
  }
  // `SPEC 021` B7: la misma clave en un reintento devuelve el evento ya creado.
- payload.idempotency_key = claveDeEnvio.current
+ const contenido = JSON.stringify(payload)
+ if (envioPrevio.current?.contenido !== contenido) {
+ envioPrevio.current = {
+ contenido,
+ clave: globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`,
+ }
+ }
+ payload.idempotency_key = envioPrevio.current.clave
  await api.post('/operations', payload)
  setResult({ ok: true, message: t('operations.saveSuccess') })
  toast.success(t('operations.saveSuccess'))

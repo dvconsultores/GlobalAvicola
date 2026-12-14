@@ -136,3 +136,98 @@ describe('GA-UAT-HATCHERY-S1 · formulario de incubadora', () => {
     await sinEnvio('operations.inspectionContentRequired')
   })
 })
+
+describe('GA-UAT-HATCHERY-S1 · cierre 02 · nada se arrastra de otra operación', () => {
+  const SIN_GRANJA = { id: 31, lot_code: 'L-HAT-SIN', bird_type: 'hatchery', status: 'active' }
+  const REPRO = { id: 40, lot_code: 'L-REPRO', bird_type: 'breeder', farm_id: 7, house_id: 90, status: 'active' }
+  const GRANJA_X = { id: 7, name: 'Granja X', code: 'GX' }
+
+  beforeEach(() => {
+    get.mockImplementation((url: string) => {
+      if (url.startsWith('/lots')) return Promise.resolve({ data: [SIN_GRANJA, REPRO] })
+      if (url.startsWith('/masters/farms')) return Promise.resolve({ data: [GRANJA_X] })
+      if (url.startsWith('/masters/hatcheries')) return Promise.resolve({ data: [PLANTA] })
+      if (url.startsWith('/sap/references')) return Promise.resolve({ data: { references: [] } })
+      return Promise.resolve({ data: [] })
+    })
+  })
+
+  const pulsar = async (nombre: RegExp) =>
+    fireEvent.click((await screen.findAllByRole('button', { name: nombre }))[0])
+  const volverAlProceso = () => pulsar(/process\.step1|1 · Proceso/)
+  const aguaEnReproductoras = async () => {
+    await pulsar(/Reproductora/)
+    await pulsar(/water_consumption/)
+  }
+  const cargaDeIncubacion = async () => {
+    await pulsar(/^Incubadora/)
+    await pulsar(/incubation_load/)
+  }
+  const elegirLote = async (codigo: RegExp) => {
+    await pulsar(/Seleccionar lote/)
+    await pulsar(codigo)
+  }
+  const enviosDe = () => post.mock.calls.filter((c) => c[0] === '/operations').map((c) => c[1])
+
+  it('la granja elegida en otra operación no viaja en una de incubación', async () => {
+    montar()
+    await aguaEnReproductoras()
+    await pulsar(/Seleccionar granja/)
+    await pulsar(/Granja X/)
+    await volverAlProceso()
+    await cargaDeIncubacion()
+    await elegirLote(/L-HAT-SIN/)
+    cambio('hatchery_params.0.quantity_loaded', '500')
+    const payload = await enviar()
+    expect(payload.farm_id).toBeUndefined()
+  })
+
+  it('tampoco viaja en la recepción de huevos, que deriva su ubicación del lote', async () => {
+    montar()
+    await aguaEnReproductoras()
+    await pulsar(/Seleccionar granja/)
+    await pulsar(/Granja X/)
+    await volverAlProceso()
+    await pulsar(/^Incubadora/)
+    await pulsar(/egg_reception_hatchery/)
+    await elegirLote(/L-HAT-SIN/)
+    cambio('egg_storage_records.0.eggs_received', '100')
+    const payload = await enviar()
+    expect(payload.farm_id).toBeUndefined()
+  })
+
+  it('la incubadora elegida en otra operación no viaja en una de granja', async () => {
+    montar()
+    await cargaDeIncubacion()
+    await pulsar(/Seleccionar incubadora/)
+    await pulsar(/Planta Incubadora/)
+    await volverAlProceso()
+    await aguaEnReproductoras()
+    await elegirLote(/L-REPRO/)
+    cambio('water_liters', '100')
+    const payload = await enviar()
+    expect(JSON.stringify(payload.hatchery_params ?? [])).not.toContain('hatchery_id')
+  })
+
+  it('el reintento idéntico repite la clave; si cambian los datos, la clave es otra', async () => {
+    post.mockRejectedValueOnce(new Error('sin respuesta'))
+    post.mockRejectedValueOnce(new Error('sin respuesta'))
+    montar()
+    await cargaDeIncubacion()
+    await elegirLote(/L-HAT-SIN/)
+    cambio('hatchery_params.0.quantity_loaded', '500')
+    const guardar = async (veces: number) => {
+      const b = await boton()
+      await waitFor(() => expect((b as HTMLButtonElement).disabled).toBe(false))
+      fireEvent.click(b)
+      await waitFor(() => expect(enviosDe()).toHaveLength(veces))
+    }
+    await guardar(1)
+    await guardar(2)
+    cambio('hatchery_params.0.quantity_loaded', '600')
+    await guardar(3)
+    const [primero, reintento, corregido] = enviosDe()
+    expect(reintento.idempotency_key).toBe(primero.idempotency_key)
+    expect(corregido.idempotency_key).not.toBe(primero.idempotency_key)
+  })
+})

@@ -97,3 +97,44 @@ def test_la_imagen_crea_el_directorio_de_adjuntos_para_el_usuario_de_la_aplicaci
     previo = dockerfile.split("\nUSER avicola")[0]
     assert "mkdir -p /app/media/sap_exports" in previo
     assert "chown -R avicola:avicola /app/media" in previo
+
+
+@pytest.mark.asyncio
+async def test_un_riff_que_no_es_webp_se_rechaza_y_un_webp_se_admite(
+        client, auth_headers, seeded_ids, monkeypatch, tmp_path):
+    monkeypatch.setattr(operations_router, "MEDIA_DIR", str(tmp_path))
+    evento = await _evento(client, auth_headers)
+    r = await _subir(client, auth_headers, evento, nombre="audio.webp",
+                     contenido=b"RIFF\x24\x00\x00\x00WAVEfmt ", mime="image/webp")
+    assert r.status_code == 400, r.text
+    r = await _subir(client, auth_headers, evento, nombre="foto.webp",
+                     contenido=b"RIFF\x24\x00\x00\x00WEBPVP8 ", mime="image/webp")
+    assert r.status_code == 201, r.text
+
+
+@pytest.mark.asyncio
+async def test_una_escritura_interrumpida_no_deja_fichero_a_medias(
+        client, auth_headers, seeded_ids, monkeypatch, tmp_path):
+    monkeypatch.setattr(operations_router, "MEDIA_DIR", str(tmp_path))
+    evento = await _evento(client, auth_headers)
+    antes = await _total()
+
+    class _DiscoLleno:
+        def __init__(self, ruta, modo):
+            self.ruta = ruta
+
+        async def __aenter__(self):
+            pathlib.Path(self.ruta).write_bytes(b"%PD")
+            return self
+
+        async def __aexit__(self, *exc):
+            return False
+
+        async def write(self, _datos):
+            raise OSError(28, "No space left on device")
+
+    monkeypatch.setattr(operations_router.aiofiles, "open", _DiscoLleno)
+    r = await _subir(client, auth_headers, evento)
+    assert r.status_code == 503, r.text
+    assert await _total() == antes
+    assert [p for p in tmp_path.rglob("*") if p.is_file()] == []
