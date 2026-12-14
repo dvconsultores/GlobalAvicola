@@ -1,5 +1,7 @@
 import { useState, useEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
+import IncubationData from '../../components/operations/IncubationData'
+import { etiquetaGranja, etiquetaGalpon, etiquetaClaseDeHuevo } from '../../utils/incubadora'
 import { useParams, Link } from 'react-router-dom'
 import { Activity, Paperclip, Upload, Trash2, FileText, Image, Download, X, RotateCcw } from 'lucide-react'
 import BackNavigation from '../../components/layout/BackNavigation'
@@ -76,7 +78,7 @@ export default function OperationDetailPage() {
  const toast = useToast()
  // `R-198` · `AC-03` (`C-02`): estados en los que el backend acepta adjuntar/borrar; la UI
  // es espejo del servidor (que es quien decide).
- const EVIDENCE_EDITABLE_STATUSES = ['draft', 'registered', 'pending_review', 'in_review', 'returned', 'rejected', 'corrected']
+ const EVIDENCE_EDITABLE_STATUSES = ['draft', 'registered', 'returned', 'rejected']
 
  const loadEvent = () => {
  api.get(`/operations/${id}`).then(({ data }) => {
@@ -274,10 +276,10 @@ export default function OperationDetailPage() {
  </div>
  {/* `F3` · AC-S1-I01: granja y galpón por nombre cuando el contrato los trae. */}
  {event.farm_name && (
- <div><dt className="text-slate-500">{t('common.farm', 'Granja')}</dt><dd>{event.farm_name}</dd></div>
+ <div><dt className="text-slate-500">{etiquetaGranja(t, event, 'common.farm')}</dt><dd>{event.farm_name}</dd></div>
  )}
  {event.house_name && (
- <div><dt className="text-slate-500">{t('common.house', 'Galpón')}</dt><dd>{event.house_name}</dd></div>
+ <div><dt className="text-slate-500">{etiquetaGalpon(t, event, 'common.house')}</dt><dd>{event.house_name}</dd></div>
  )}
  <div><dt className="text-slate-500">{t('common.version')}</dt><dd>v{event.version}</dd></div>
  <div className="col-span-2"><dt className="text-slate-500">{t('common.observations')}</dt><dd>{event.observations || '—'}</dd></div>
@@ -309,7 +311,7 @@ export default function OperationDetailPage() {
  {event.egg_movements?.length > 0 && (
  <div className="mt-4 pt-4 border-t">
  <h3 className="font-semibold text-sm text-slate-600 mb-2">{t('operations.eggs')}</h3>
- {event.egg_movements.map((em: any, i: number) => <div key={i} className="text-xs text-slate-600">{em.quantity} · {t(`operations.${em.egg_type}`, em.egg_type)}</div>)}
+ {event.egg_movements.map((em: any, i: number) => <div key={i} className="text-xs text-slate-600">{em.quantity} · {etiquetaClaseDeHuevo(t, em.egg_type)}</div>)}
  </div>
  )}
  {/* `R-220` · A6 (C#29): campos que viajan en el contrato y no se pintaban. */}
@@ -326,14 +328,7 @@ export default function OperationDetailPage() {
  </div>
  </div>
  )}
- {event.hatchery_params?.length > 0 && (
- <div className="mt-4 pt-4 border-t">
- <h3 className="font-semibold text-sm text-slate-600 mb-2">{t('operations.hatcheryParams', 'Incubadora')}</h3>
- {event.hatchery_params.map((hp: any, i: number) => (
- <div key={i} className="text-xs text-slate-600">{t('operations.loaded', 'Cargados')}: {hp.quantity_loaded ?? '—'}</div>
- ))}
- </div>
- )}
+ <IncubationData event={event} />
  {event.inspection_details?.length > 0 && (
  <div className="mt-4 pt-4 border-t">
  <h3 className="font-semibold text-sm text-slate-600 mb-2">{t('operations.inspections', 'Inspecciones')}</h3>

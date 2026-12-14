@@ -1,0 +1,138 @@
+/**
+ * UAT `GA-UAT-HATCHERY-S1` · `SPEC 021` A3, B1..B4, B6, B7 — formulario de incubadora.
+ */
+import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { render, screen, waitFor, fireEvent } from '@testing-library/react'
+import { MemoryRouter } from 'react-router-dom'
+
+const get = vi.fn()
+const post = vi.fn()
+vi.mock('../../../services/api', () => ({
+  default: {
+    get: (...a: any[]) => get(...a),
+    post: (...a: any[]) => post(...a),
+    put: vi.fn(), patch: vi.fn(), delete: vi.fn(),
+  },
+}))
+vi.mock('react-i18next', () => ({
+  useTranslation: () => ({ t: (k: string, f?: any) => (typeof f === 'string' ? f : k) }),
+}))
+
+import OperationFormPage from '../OperationFormPage'
+import { ToastProvider } from '../../../components/Toast'
+
+const LOTE_HAT = { id: 30, lot_code: 'L-HAT-HS1', bird_type: 'hatchery', farm_id: 1, house_id: 80, status: 'active' }
+const PLANTA = { id: 1, name: 'Planta Incubadora', code: 'PI', farm_id: 1 }
+
+if (!window.matchMedia) {
+  // @ts-expect-error polyfill de prueba
+  window.matchMedia = (q: string) => ({
+    matches: false, media: q, onchange: null,
+    addEventListener: () => {}, removeEventListener: () => {},
+    addListener: () => {}, removeListener: () => {}, dispatchEvent: () => false,
+  })
+}
+if (!Element.prototype.scrollIntoView) Element.prototype.scrollIntoView = () => {}
+
+beforeEach(() => {
+  vi.clearAllMocks()
+  get.mockImplementation((url: string) => {
+    if (url.startsWith('/lots')) return Promise.resolve({ data: [LOTE_HAT] })
+    if (url.startsWith('/masters/farms')) return Promise.resolve({ data: [PLANTA] })
+    if (url.startsWith('/masters/houses')) return Promise.resolve({ data: [{ id: 80, name: 'G80', farm_id: 1 }] })
+    if (url.startsWith('/masters/hatcheries')) return Promise.resolve({ data: [PLANTA] })
+    if (url.startsWith('/sap/references')) return Promise.resolve({ data: { references: [] } })
+    return Promise.resolve({ data: [] })
+  })
+  post.mockResolvedValue({ data: { id: 999 } })
+})
+
+const montar = () => render(
+  <MemoryRouter initialEntries={['/operations/new']}>
+    <ToastProvider><OperationFormPage /></ToastProvider>
+  </MemoryRouter>)
+
+const cambio = (nombre: string, valor: string) => {
+  const el = document.querySelector(`[name="${nombre}"]`) as HTMLElement | null
+  expect(el, `campo ${nombre}`).toBeTruthy()
+  fireEvent.change(el!, { target: { value: valor } })
+}
+
+const abrir = async (evento: RegExp, conLote = true) => {
+  montar()
+  fireEvent.click(await screen.findByRole('button', { name: /Incubadora/ }))
+  fireEvent.click(await screen.findByRole('button', { name: evento }))
+  if (!conLote) return
+  fireEvent.click((await screen.findAllByRole('button', { name: /Seleccionar lote/ }))[0])
+  fireEvent.click((await screen.findAllByRole('button', { name: /L-HAT-HS1/ }))[0])
+}
+
+const boton = async () => screen.findByRole('button', { name: /common\.save/ })
+
+const enviar = async () => {
+  fireEvent.click(await boton())
+  await waitFor(() => expect(post).toHaveBeenCalled())
+  return post.mock.calls.find((c) => c[0] === '/operations')![1]
+}
+
+const sinEnvio = async (clave: string) => {
+  fireEvent.click(await boton())
+  await waitFor(() => expect(screen.getByText(clave)).toBeTruthy())
+  expect(post).not.toHaveBeenCalled()
+}
+
+describe('GA-UAT-HATCHERY-S1 · formulario de incubadora', () => {
+  it('A3 · la carga de incubación guarda la granja del lote y una clave de envío', async () => {
+    await abrir(/incubation_load/)
+    cambio('hatchery_params.0.quantity_loaded', '500')
+    const payload = await enviar()
+    expect(payload.farm_id).toBe(1)
+    expect(payload.house_id).toBe(80)
+    expect(typeof payload.idempotency_key).toBe('string')
+    expect(payload.idempotency_key.length).toBeGreaterThan(8)
+  })
+
+  it('B7 · tras guardar, el botón no vuelve a enviar', async () => {
+    await abrir(/incubation_load/)
+    cambio('hatchery_params.0.quantity_loaded', '500')
+    await enviar()
+    const submit = document.querySelector('button[type="submit"]') as HTMLButtonElement
+    expect(submit.disabled).toBe(true)
+    fireEvent.click(submit)
+    await new Promise((r) => setTimeout(r, 50))
+    expect(post).toHaveBeenCalledTimes(1)
+  })
+
+  it('B6 · el día de ovoscopia se guarda', async () => {
+    await abrir(/ovoscopy/)
+    cambio('extra_data.candling_day', '10')
+    cambio('egg_movements.0.quantity', '5')
+    const payload = await enviar()
+    expect(payload.extra_data.candling_day).toBe(10)
+  })
+
+  it('B2 · recepción sin cantidad no se envía', async () => {
+    await abrir(/egg_reception_hatchery/)
+    await sinEnvio('operations.eggsReceivedRequired')
+  })
+
+  it('B3 · clasificación vacía no se envía', async () => {
+    await abrir(/egg_reception_classification/)
+    await sinEnvio('operations.eggClassRequired')
+  })
+
+  it('B3 · ovoscopia vacía no se envía', async () => {
+    await abrir(/ovoscopy/)
+    await sinEnvio('operations.eggClassRequired')
+  })
+
+  it('B4 · transferencia sin cantidad no se envía', async () => {
+    await abrir(/transfer_to_hatcher/)
+    await sinEnvio('operations.transferQuantityRequired')
+  })
+
+  it('B1 · inspección de incubadora sin contenido no se envía', async () => {
+    await abrir(/hatchery_inspection/, false)
+    await sinEnvio('operations.inspectionContentRequired')
+  })
+})

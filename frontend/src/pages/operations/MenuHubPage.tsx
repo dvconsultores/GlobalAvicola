@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { borrarFiltros } from '../../utils/filtros'
 import { useNavigate, useParams, Navigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { LayoutGrid } from 'lucide-react'
@@ -66,6 +67,9 @@ export default function MenuHubPage() {
  const keys = items.map((it) => it.key)
  sessionStorage.setItem(`${MENU_STACK_KEY_PREFIX}${key}`, JSON.stringify(keys))
  }
+
+ // `SPEC 021` E3: entrar por el menú empieza sin filtros.
+ useEffect(() => { borrarFiltros() }, [menuKey])
 
  useEffect(() => {
  // Evita arrastrar historial al cambiar de un hub a otro.

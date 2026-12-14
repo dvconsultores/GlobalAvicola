@@ -3,6 +3,7 @@
  * Secciones como tarjetas en grilla → sub-sección con back button → items grid
  */
 import { useState, useEffect, useRef, useMemo } from 'react'
+import { borrarFiltros } from '../../utils/filtros'
 import { useLocation, Link } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { useAuthStore } from '../../stores/auth.store'
@@ -174,7 +175,7 @@ export default function MobileDrawer({ open, onClose }: MobileDrawerProps) {
  if (!item.to) return null
 
  return (
- <Link key={item.key} to={item.to || '#'} onClick={onClose}
+ <Link key={item.key} to={item.to || '#'} onClick={() => { borrarFiltros(); onClose() }}
  className="flex items-center gap-3 p-3 rounded-lg bg-slate-50 border border-slate-100 active:bg-slate-100:bg-slate-700 transition-colors">
  {Icon && <Icon size={18} className="text-blue-600 shrink-0" />}
  <div className="flex-1 min-w-0">

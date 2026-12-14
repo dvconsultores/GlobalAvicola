@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from 'react'
+import { useState, useEffect, useMemo, useRef } from 'react'
 import { useForm, useFieldArray } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
@@ -308,6 +308,8 @@ export default function OperationFormPage() {
  const cadenaDelLote = eventType === 'bird_reception' ? (selectedLot?.bird_type ?? null) : null
  const esperandoLoteParaOc = eventType === 'bird_reception' && !cadenaDelLote
  const recepcionPorTransferencia = watch('extra_data.reception_source' as any) === 'transfer'
+  const claveDeEnvio = useRef<string>(
+    globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`)
  // Las órdenes de traslado no llevan cadena derivada: el filtro/etiqueta es sólo de compra.
  const usaOrdenesDeTraslado = eventType === 'egg_dispatch' || eventType === 'egg_reception_hatchery' ||
  (eventType === 'bird_reception' && recepcionPorTransferencia)
@@ -586,10 +588,6 @@ export default function OperationFormPage() {
  semanaDelEvento,
  )
 
- // `R-194`: la cadena de incubadora — recepción de huevos y despacho de pollitos son
- // `location_events`: llevan la granja/galpón reales (los del lote incubadora); los demás
- // eventos de la etapa incubadora conservan su mapeo anterior.
- const eventosUbicacionIncubadora = ['egg_reception_hatchery', 'chick_dispatch']
  let movimientosHuevo = anclarCampoEnPrimeraFila(
  (data.egg_movements || []).filter(m => (m.quantity ?? 0) > 0),
  // `R-220` · A17 (B-39): el «Peso prom.» declarado en la fila fértil viaja anclado a la
@@ -622,7 +620,9 @@ export default function OperationFormPage() {
  }
  const payload: any = {
  ...data,
- farm_id: data.farm_id ?? ((isHatcheryStage && !eventosUbicacionIncubadora.includes(data.event_type)) ? undefined : derivedFarmId),
+ // `SPEC 021` A3: la etapa incubadora guarda la granja de su lote; la inspección de planta
+ // no tiene lote y no hereda una granja elegida antes.
+ farm_id: data.farm_id ?? (data.event_type === 'hatchery_inspection' ? undefined : derivedFarmId),
  house_id: data.house_id ?? derivedHouseId,
  observations,
  bird_movements: movimientosAves,
@@ -634,6 +634,8 @@ export default function OperationFormPage() {
  egg_storage_records: almacenamiento,
  house_inspections: undefined, // strip UI-only field
  }
+ // `SPEC 021` B7: la misma clave en un reintento devuelve el evento ya creado.
+ payload.idempotency_key = claveDeEnvio.current
  await api.post('/operations', payload)
  setResult({ ok: true, message: t('operations.saveSuccess') })
  toast.success(t('operations.saveSuccess'))
@@ -643,7 +645,8 @@ export default function OperationFormPage() {
  const message = getErrorMessage(err, t('operations.saveError'))
  setResult({ ok: false, message })
  toast.error(message)
- } finally { setSubmitting(false) }
+   setSubmitting(false) // tras un alta correcta el botón sigue bloqueado hasta salir
+ }
  }
 
  // ── M+F rows helper ──────────────────────────────────────────────
@@ -1717,8 +1720,7 @@ export default function OperationFormPage() {
  <div className="space-y-4">
  <div>
  <label className={lc}>{t('operations.candlingDay', 'Día de ovoscopía')}</label>
- <input type="number" inputMode="decimal" min="1" {...register('bird_movements.0.week_number', { valueAsNumber: true })} className={ic} placeholder="10" />
- <input type="hidden" {...register('bird_movements.0.sex')} defaultValue="mixed" />
+ <input type="number" inputMode="decimal" min="0" {...register('extra_data.candling_day' as any, { valueAsNumber: true })} className={ic} placeholder="10" />
  </div>
  <div>
  {types.map(({ key, label }, i) => (

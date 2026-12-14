@@ -182,6 +182,29 @@ export function validarObligatoriosDeOperacion(
       .reduce((suma: number, fila: any) => suma + numeroDeclarado(fila?.quantity), 0)
     if (total <= 0) return 'operations.distributionRequired'
   }
+  // `SPEC 021` B1..B4: una operación de incubadora no se guarda vacía.
+  const huevos = (tipoDeHuevo?: string) => (datos?.egg_movements || [])
+    .filter((fila: any) => !tipoDeHuevo || fila?.egg_type === tipoDeHuevo)
+    .reduce((suma: number, fila: any) => suma + Math.max(numeroDeclarado(fila?.quantity), 0), 0)
+  const enParametros = (campo: string) => (datos?.hatchery_params || [])
+    .reduce((suma: number, fila: any) => suma + numeroDeclarado(fila?.[campo]), 0)
+  if (tipo === 'egg_reception_hatchery'
+    && numeroDeclarado(datos?.egg_storage_records?.[0]?.eggs_received) <= 0 && huevos('fertile') <= 0) {
+    return 'operations.eggsReceivedRequired'
+  }
+  if ((tipo === 'egg_reception_classification' || tipo === 'ovoscopy') && huevos() <= 0) {
+    return 'operations.eggClassRequired'
+  }
+  if (tipo === 'incubation_load' && enParametros('quantity_loaded') <= 0) return 'operations.loadQuantityRequired'
+  if (tipo === 'transfer_to_hatcher' && enParametros('quantity_transferred') <= 0) {
+    return 'operations.transferQuantityRequired'
+  }
+  if (tipo === 'hatchery_inspection') {
+    const declarado = (v: unknown) => v !== undefined && v !== null && v !== '' && Number.isFinite(Number(v))
+    const medido = (datos?.hatchery_params || []).some((fila: any) =>
+      [fila?.temperature, fila?.humidity, fila?.co2].some(declarado))
+    if (!medido && String(datos?.observations ?? '').trim() === '') return 'operations.inspectionContentRequired'
+  }
   // `RR-28`: una inspección de granja no se guarda completamente vacía.
   if (tipo === 'farm_inspection' && !inspeccionConContenido(datos)) return 'operations.inspectionContentRequired'
   if (tipo === 'medication' && !idDeclarado(datos?.medication_id)) return 'operations.medicationRequired'

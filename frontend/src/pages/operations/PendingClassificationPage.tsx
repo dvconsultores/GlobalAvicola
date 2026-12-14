@@ -191,8 +191,8 @@ export default function PendingClassificationPage() {
           <div className={`hidden lg:grid lg:gap-3 px-4 py-2 bg-slate-50 text-xs font-semibold text-slate-600 ${columnas}`}>
             <span>{t('operations.pendingClassification.columns.type', 'Tipo de registro')}</span>
             <span>{t('operations.pendingClassification.columns.date', 'Fecha del evento')}</span>
-            <span>{t('operations.pendingClassification.columns.farm', 'Granja')}</span>
-            <span>{t('operations.pendingClassification.columns.house', 'Galpón')}</span>
+            <span>{t('common.farmOrHatchery', 'Granja / Incubadora')}</span>
+            <span>{t('common.houseOrMachine', 'Galpón / Máquina')}</span>
             <span>{t('operations.pendingClassification.columns.registeredBy', 'Registrado por')}</span>
             <span>{t('operations.pendingClassification.columns.status', 'Estado')}</span>
             {canClassify && (
@@ -269,11 +269,11 @@ export default function PendingClassificationPage() {
                 <dd className="font-medium text-slate-800">{formatFecha(seleccion.event_date)}</dd>
               </div>
               <div>
-                <dt className="text-slate-500">{t('operations.pendingClassification.columns.farm', 'Granja')}</dt>
+                <dt className="text-slate-500">{t('common.farmOrHatchery', 'Granja / Incubadora')}</dt>
                 <dd className="font-medium text-slate-800">{seleccion.farm_name ?? '—'}</dd>
               </div>
               <div>
-                <dt className="text-slate-500">{t('operations.pendingClassification.columns.house', 'Galpón')}</dt>
+                <dt className="text-slate-500">{t('common.houseOrMachine', 'Galpón / Máquina')}</dt>
                 <dd className="font-medium text-slate-800">{seleccion.house_name ?? '—'}</dd>
               </div>
               <div>

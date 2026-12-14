@@ -26,7 +26,8 @@ logger = logging.getLogger(__name__)
 MORTALITY_WARNING_PCT = settings.MORTALITY_ALERT_WARNING_PCT
 MORTALITY_CRITICAL_PCT = settings.MORTALITY_ALERT_CRITICAL_PCT
 from . import models, schemas
-from .enrichment import anotar_nombres
+from .enrichment import anotar_nombres, predicado_de_granja
+from .filtro_etapa import predicado_de_etapa
 from .validators import (
     ENTRADAS_DE_SALDO,
     BusinessRuleViolation,
@@ -70,6 +71,9 @@ from .validators import (
     # `spec 020 §6`: contenido de la inspección (`RR-28`) y distribución con aves (`RR-29`).
     validate_contenido_de_inspeccion,
     validate_distribucion_con_aves,
+    # `SPEC 021` B: mínimos y equipos de incubadora.
+    validate_minimos_de_incubadora,
+    validate_equipos_de_incubacion,
 )
 from .semana import TIPOS_CON_FASE_DERIVADA, TIPOS_CON_SEMANA_DERIVADA, semana_productiva
 
@@ -1078,6 +1082,9 @@ class OperationsService:
         validate_motivo_de_la_baja(event_type, data.cause_id, data.cull_cause_id)
         validate_contenido_de_inspeccion(event_type, data.inspection_details, data.observations)
         validate_distribucion_con_aves(event_type, data.bird_movements)
+        validate_minimos_de_incubadora(event_type, data.egg_movements, data.hatchery_params,
+                                       data.inspection_details, data.observations)
+        await validate_equipos_de_incubacion(self.db, data.hatchery_params)
         # `GA-REM-005-C` (`R-170`) + `GA-REM-021-C` (`B13`): una sola contabilidad de nacimientos (`BR-21`).
         validate_birth_registration(event_type, cadena_del_lote, data.chicks_healthy, data.chicks_weak,
                                     [(bm.sex, bm.quantity) for bm in data.bird_movements])
@@ -1197,6 +1204,7 @@ class OperationsService:
         registered_by_me: bool = False,
         date_from: Optional[date] = None,
         date_to: Optional[date] = None,
+        stage: Optional[str] = None,
     ) -> tuple[list[models.OperationalEvent], int]:
         query = select(models.OperationalEvent)
 
@@ -1233,7 +1241,9 @@ class OperationsService:
                 select(_Lot.id).where(_Lot.company_id == self.company_id,
                                       _Lot.lot_code.ilike(f"%{patron}%", escape="\\"))))
         if farm_id:
-            query = query.where(models.OperationalEvent.farm_id == farm_id)
+            query = query.where(predicado_de_granja(farm_id))
+        if stage:
+            query = query.where(predicado_de_etapa(stage, await self._unidades(), self.company_id))
         if event_type:
             query = query.where(models.OperationalEvent.event_type == event_type)
         if status:
@@ -1502,6 +1512,10 @@ class OperationsService:
         if "observations" in cambios:  # `RR-28`: la inspección no puede quedar sin contenido (estado candidato)
             validate_contenido_de_inspeccion(
                 event.event_type, event.inspection_details, cambios["observations"], len(event.evidences or []))
+            if event.event_type == models.EventType.HATCHERY_INSPECTION:
+                validate_minimos_de_incubadora(
+                    event.event_type, None, event.hatchery_params, event.inspection_details,
+                    cambios["observations"], len(event.evidences or []))
         if any(k in cambios for k in ("cause_id", "cull_cause_id")):
             validate_motivo_de_la_baja(
                 event.event_type,

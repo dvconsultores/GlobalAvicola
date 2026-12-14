@@ -1,5 +1,7 @@
 import { useState, useEffect, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
+import IncubationData from '../../components/operations/IncubationData'
+import { etiquetaGranja, etiquetaGalpon, etiquetaClaseDeHuevo } from '../../utils/incubadora'
 import { formatFechaHora } from '../../utils/dates'
 import { useParams, Link } from 'react-router-dom'
 import { ClipboardList, Bird, Wheat, Egg, RefreshCw, Pencil, FileText } from 'lucide-react'
@@ -153,8 +155,8 @@ export default function ReviewDetail() {
  <div className="flex justify-between"><dt className="text-slate-500">{t('common.type')}</dt><dd>{getEventLabel(t, event.event_type)}</dd></div>
  <div className="flex justify-between"><dt className="text-slate-500">{t('common.date')}</dt><dd>{event.event_date}</dd></div>
  <div className="flex justify-between"><dt className="text-slate-500">{t('review.lot')}</dt><dd className="font-mono">{event.lot_code ?? `#${event.lot_id}`}</dd></div>
- <div className="flex justify-between"><dt className="text-slate-500">{t('review.farm')}</dt><dd>{event.farm_name ?? event.farm_id ?? '-'}</dd></div>
- <div className="flex justify-between"><dt className="text-slate-500">{t('review.house')}</dt><dd>{event.house_name ?? event.house_id ?? '-'}</dd></div>
+ <div className="flex justify-between"><dt className="text-slate-500">{etiquetaGranja(t, event, 'review.farm')}</dt><dd>{event.farm_name ?? event.farm_id ?? '-'}</dd></div>
+ <div className="flex justify-between"><dt className="text-slate-500">{etiquetaGalpon(t, event, 'review.house')}</dt><dd>{event.house_name ?? event.house_id ?? '-'}</dd></div>
  <div className="flex justify-between"><dt className="text-slate-500">{t('common.observations')}</dt><dd className="max-w-[200px] truncate">{event.observations || '-'}</dd></div>
  <div className="flex justify-between"><dt className="text-slate-500">{t('common.version')}</dt><dd>v{event.version}</dd></div>
  </dl>
@@ -175,9 +177,6 @@ export default function ReviewDetail() {
  ))}
  </div>
  )}
- <Wheat size={14} className="inline-block mr-1 -mt-0.5" aria-hidden="true" />
- {t('review.feedMovements')}
- 
  {event.feed_movements?.length > 0 && (
  <div className="mt-4 pt-4 border-t border-slate-100">
  <h3 className="text-xs font-semibold text-slate-500 uppercase mb-2">
@@ -189,6 +188,7 @@ export default function ReviewDetail() {
  ))}
  </div>
  )}
+ <IncubationData event={event} />
  {event.egg_movements?.length > 0 && (
  <div className="mt-4 pt-4 border-t border-slate-100">
  <h3 className="text-xs font-semibold text-slate-500 uppercase mb-2">
@@ -196,7 +196,7 @@ export default function ReviewDetail() {
  {t('review.eggMovements')}
  </h3>
  {event.egg_movements.map((em: any, i: number) => (
- <div key={i} className="text-xs text-slate-600">{em.quantity} {t('review.huevos')} ({em.egg_type})</div>
+ <div key={i} className="text-xs text-slate-600">{em.quantity} {t('review.huevos')} ({etiquetaClaseDeHuevo(t, em.egg_type)})</div>
  ))}
  </div>
  )}

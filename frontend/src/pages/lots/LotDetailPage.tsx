@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
+import { etiquetaGranja, etiquetaGalpon } from '../../utils/incubadora'
 import { useParams, Link } from 'react-router-dom'
 import { Plus, TrendingUp, Activity, Calendar, Lock, AlertTriangle, X } from 'lucide-react'
 import BackNavigation from '../../components/layout/BackNavigation'
@@ -367,8 +368,8 @@ export default function LotDetailPage() {
  <div className="flex justify-between"><dt className="text-slate-500">{t('lots.plannedClose')}</dt><dd>{lot.planned_close_date ? String(lot.planned_close_date).slice(0, 10) : '—'}</dd></div>
  <div className="flex justify-between"><dt className="text-slate-500">{t('lots.type')}</dt><dd>{stageLabel}</dd></div>
  {/* `F3` · AC-S1-I01: nombres del contrato (`farm_name`/`house_name`), no ids. */}
- <div className="flex justify-between"><dt className="text-slate-500">{t('lots.farm')}</dt><dd>{lot.farm_name ?? lot.farm_id ?? '—'}</dd></div>
- <div className="flex justify-between"><dt className="text-slate-500">{t('lots.house')}</dt><dd>{lot.house_name ?? lot.house_id ?? '—'}</dd></div>
+ <div className="flex justify-between"><dt className="text-slate-500">{etiquetaGranja(t, lot, 'lots.farm')}</dt><dd>{lot.farm_name ?? lot.farm_id ?? '—'}</dd></div>
+ <div className="flex justify-between"><dt className="text-slate-500">{etiquetaGalpon(t, lot, 'lots.house')}</dt><dd>{lot.house_name ?? lot.house_id ?? '—'}</dd></div>
  </dl>
  </div>
 

@@ -5,7 +5,7 @@ import { ClipboardList } from 'lucide-react'
 import api from '../../services/api'
 import ErrorState from '../../components/ui/ErrorState'
 import { formatFecha, formatFechaHora } from '../../utils/dates'
-import { PROCESS_STAGES, flowForStage, type StageKey } from '../../data/processCatalog'
+import { PROCESS_STAGES } from '../../data/processCatalog'
 import { useDebouncedValue } from '../../hooks/useDebouncedValue'
 
 const getEventLabel = (t: any, key: string) => t(`eventsShort.${key}`, key)
@@ -19,6 +19,12 @@ const lotCellLabel = (ev: any, t: any): string => {
  return ev.event_type === 'grandparent_import'
  ? t('operations.lotAutoPending', 'Se creará al aprobar')
  : t('operations.noLotFarmLevel', 'Sin lote (nivel granja)')
+}
+
+// `SPEC 021` E1: la etapa la filtra el servidor, antes de paginar.
+const filtroDeTipo = (valor: string) => {
+  if (!valor) return {}
+  return valor.startsWith('__stage__') ? { stage: valor.replace('__stage__', '') } : { event_type: valor }
 }
 
 const STATUS_COLORS: Record<string, string> = {
@@ -58,11 +64,7 @@ export default function OperationListPage() {
  const params: any = { limit: 100, skip: 0 }
  if (lotCodeDebounced) params.lot_code = lotCodeDebounced
  if (farmId) params.farm_id = farmId
- // For stage-based filter: fetch all and filter client-side
- // (backend doesn't support multi event_type yet)
- if (eventType && !eventType.startsWith('__stage__')) {
- params.event_type = eventType
- }
+ Object.assign(params, filtroDeTipo(eventType))
  const r = await api.get('/operations', { params })
  setBrutos(r.data ?? [])
  setTotal(Number(r.headers?.['x-total-count'] ?? (r.data ?? []).length))
@@ -85,7 +87,7 @@ export default function OperationListPage() {
  const params: any = { limit: 100, skip: brutos.length }
  if (lotCodeDebounced) params.lot_code = lotCodeDebounced
  if (farmId) params.farm_id = farmId
- if (eventType && !eventType.startsWith('__stage__')) params.event_type = eventType
+ Object.assign(params, filtroDeTipo(eventType))
  const r = await api.get('/operations', { params })
  setBrutos(prev => [...prev, ...(r.data ?? [])])
  setTotal(Number(r.headers?.['x-total-count'] ?? total))
@@ -94,10 +96,7 @@ export default function OperationListPage() {
  } finally { setCargandoMas(false) }
  }
 
- // El filtro por etapa es de cliente; la paginación no (`R-220` · A8).
- const events = (eventType && eventType.startsWith('__stage__'))
- ? brutos.filter((ev: any) => flowForStage(eventType.replace('__stage__', '') as StageKey).map(s => s.event).includes(ev.event_type))
- : brutos
+ const events = brutos
 
  useEffect(() => { fetchEvents() }, [fetchEvents])
 
@@ -152,7 +151,7 @@ export default function OperationListPage() {
  ))}
  </optgroup>
  </select>
- <select value={farmId} onChange={e => setFarmId(e.target.value)} data-testid="operation-filter-farm" aria-label={t('common.farm', 'Granja')} className="h-10 px-3 border border-slate-300 rounded-lg text-sm max-w-[220px]">
+ <select value={farmId} onChange={e => setFarmId(e.target.value)} data-testid="operation-filter-farm" aria-label={t('common.farmOrHatchery', 'Granja / Incubadora')} className="h-10 px-3 border border-slate-300 rounded-lg text-sm max-w-[220px]">
  <option value="">{t('common.allFarms', 'Todas las granjas')}</option>
  {farms.map((f: any) => (
  <option key={f.id} value={f.id}>{f.name}</option>
@@ -167,7 +166,7 @@ export default function OperationListPage() {
  {/* `QA-014`/`QA-018`: encabezado de columnas (solo desktop). */}
  <div className="hidden lg:grid lg:grid-cols-7 lg:gap-3 px-4 py-2 bg-slate-50 text-xs font-semibold text-slate-600">
  <span>{t('common.lotCode', 'Lote')}</span>
- <span>{t('common.farm', 'Granja')}</span>
+ <span>{t('common.farmOrHatchery', 'Granja / Incubadora')}</span>
  <span>{t('operations.recordType', 'Tipo de registro')}</span>
  <span>{t('common.eventDate', 'Fecha del evento')}</span>
  <span>{t('common.registeredBy', 'Registrado por')}</span>

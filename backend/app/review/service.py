@@ -9,7 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ..audit.helpers import audit_accion, audit_approval_action, audit_state_transition
 from ..audit.models import AuditAction, AuditModule
 from ..operations.models import EventStatus, OperationalEvent
-from ..operations.enrichment import anotar_nombres
+from ..operations.enrichment import anotar_nombres, predicado_de_granja
 from . import models, schemas
 
 # `R-197`/C-03. Catálogo cerrado de estados de BANDEJA (no todos los del ciclo de
@@ -200,8 +200,8 @@ class ReviewService(SegregacionMixin):
         )
 
         if farm_id:
-            base = base.where(OperationalEvent.farm_id == farm_id)
-            count_q = count_q.where(OperationalEvent.farm_id == farm_id)
+            base = base.where(predicado_de_granja(farm_id))
+            count_q = count_q.where(predicado_de_granja(farm_id))
         if lot_id:
             base = base.where(OperationalEvent.lot_id == lot_id)
             count_q = count_q.where(OperationalEvent.lot_id == lot_id)
@@ -567,8 +567,8 @@ class ApprovalService(SegregacionMixin):
         )
 
         if farm_id:
-            base = base.where(OperationalEvent.farm_id == farm_id)
-            cq = cq.where(OperationalEvent.farm_id == farm_id)
+            base = base.where(predicado_de_granja(farm_id))
+            cq = cq.where(predicado_de_granja(farm_id))
         if lot_id:
             base = base.where(OperationalEvent.lot_id == lot_id)
             cq = cq.where(OperationalEvent.lot_id == lot_id)

@@ -1,4 +1,5 @@
 import { create } from 'zustand'
+import { borrarFiltros } from '../utils/filtros'
 import api from '../services/api'
 
 export interface CompanyOption {
@@ -53,6 +54,7 @@ export const useCompanyStore = create<CompanyState>((set, get) => ({
       const { useAuthStore } = await import('./auth.store')
       useAuthStore.getState().setTokens(data.access_token, data.refresh_token)
       await useAuthStore.getState().fetchMe()
+      borrarFiltros()
       set({ activeCompanyId: id, activeCompanyName: name, isSwitching: false })
     } catch (err) {
       set({ isSwitching: false })
