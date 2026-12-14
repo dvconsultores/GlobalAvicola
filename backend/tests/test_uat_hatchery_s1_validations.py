@@ -125,3 +125,13 @@ async def test_edicion_no_vacia_la_inspeccion(client, auth_headers, seeded_ids):
     evento = await _aceptado(client, auth_headers, _cuerpo("hatchery_inspection", observations="Sala limpia"))
     r = await client.put(f"{OPS}/{evento['id']}", headers=auth_headers, json={"observations": ""})
     assert r.status_code in (400, 422), r.text
+
+
+@pytest.mark.asyncio
+async def test_el_despacho_de_pollitos_exige_destino(client, auth_headers, seeded_ids):
+    """`OD-10.b`: sin destino no hay traspaso. Regla anterior que ninguna prueba fijaba (mutante M09)."""
+    lot_id = await _lote("HS1-V-DEST", seeded_ids)
+    r = await client.post("/api/v1/lots/chick-batches", headers=auth_headers,
+                          json={"hatchery_lot_id": lot_id})
+    assert r.status_code == 422, r.text
+    assert "destino del despacho es obligatorio" in r.text
