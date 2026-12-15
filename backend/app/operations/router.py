@@ -1,4 +1,5 @@
 """REST API router for operational events — unified endpoint for 24 event types."""
+import logging
 import os
 import uuid
 from datetime import date
@@ -14,13 +15,31 @@ from ..transaction import RutaTransaccional
 from ..dependencies import get_current_user, require_permission
 from . import schemas
 from .enrichment import anotar_nombres
-from .service import OperationsService
+from .filtro_etapa import PATRON_DE_ETAPA
+from .service import EDITABLES, OperationsService
 
 router = APIRouter(route_class=RutaTransaccional, prefix="/operations", tags=["Operations"])
 
 MEDIA_DIR = os.environ.get("MEDIA_DIR", "/app/media")
 _ALLOWED_MIME = {"image/jpeg", "image/png", "image/gif", "image/webp", "application/pdf"}
 _MAX_SIZE = 10 * 1024 * 1024  # 10 MB
+#: Firma con la que empieza cada tipo admitido: la cabecera `Content-Type` la declara el cliente.
+_FIRMAS = {
+    "image/jpeg": (b"\xff\xd8\xff",),
+    "image/png": (b"\x89PNG\r\n\x1a\n",),
+    "image/gif": (b"GIF87a", b"GIF89a"),
+    "image/webp": (b"RIFF",),
+    "application/pdf": (b"%PDF-",),
+}
+logger = logging.getLogger(__name__)
+
+
+def _nombre_seguro(nombre: str | None) -> str:
+    """Nombre base sin nulos y acotado en **bytes**: cabe en el sistema de ficheros y en la columna."""
+    base = os.path.basename((nombre or "").replace("\x00", "")) or "file"
+    raiz, extension = os.path.splitext(base)
+    raiz = raiz.encode()[:150].decode(errors="ignore")
+    return f"{raiz}{extension[:16]}"
 
 
 def _service(db: AsyncSession, user: dict):
@@ -48,6 +67,7 @@ async def list_events(
     lot_id: Optional[int] = Query(None),
     lot_code: Optional[str] = Query(None, max_length=50, description="Código de lote (coincidencia parcial, sin distinguir mayúsculas)"),
     farm_id: Optional[int] = Query(None),
+    stage: Optional[str] = Query(None, pattern=PATRON_DE_ETAPA, description="Etapa productiva (cadena y fase)"),
     event_type: Optional[str] = Query(None, description="Filter by event type"),
     status: Optional[str] = Query(
         None,
@@ -62,7 +82,7 @@ async def list_events(
     current_user: dict = Depends(require_permission("operations", "read")),
 ):
     items, total = await _service(db, current_user).get_events(
-        skip=skip, limit=limit, lot_id=lot_id, lot_code=lot_code, farm_id=farm_id,
+        skip=skip, limit=limit, lot_id=lot_id, lot_code=lot_code, farm_id=farm_id, stage=stage,
         event_type=event_type, status=status,
         registered_by_me=registered_by_me,
         date_from=date_from, date_to=date_to,
@@ -434,6 +454,10 @@ async def upload_evidence(
     content = await file.read()
     if len(content) > _MAX_SIZE:
         raise HTTPException(status_code=400, detail="Archivo demasiado grande (máx. 10 MB)")
+    # WebP comparte el prefijo `RIFF` con WAV y AVI: la marca va en los bytes 8-11.
+    if not content.startswith(_FIRMAS[file.content_type]) or (
+            file.content_type == "image/webp" and content[8:12] != b"WEBP"):
+        raise HTTPException(status_code=400, detail="El contenido del archivo no corresponde a su tipo")
 
     svc = _service(db, current_user)
     event = await svc.get_event(event_id)
@@ -441,24 +465,43 @@ async def upload_evidence(
     # una denegación no deje un fichero huérfano; `create_evidence` la repite por si se llama
     # desde otro sitio (la regla vive en el servicio, `AC-C16`).
     await svc.exigir_unidad_operativa(event=event)
+    # El estado se comprueba antes de escribir: un rechazo no deja fichero huérfano.
+    if event.status not in EDITABLES:
+        raise HTTPException(status_code=400,
+                            detail="No se pueden adjuntar evidencias en el estado actual del evento")
+    nombre = _nombre_seguro(file.filename)
     company_dir = os.path.join(MEDIA_DIR, "evidences", str(event.company_id), str(event_id))
-    os.makedirs(company_dir, exist_ok=True)
-
-    safe_name = f"{uuid.uuid4().hex}_{os.path.basename(file.filename or 'file')}"
-    file_path = os.path.join(company_dir, safe_name)
-    async with aiofiles.open(file_path, "wb") as f:
-        await f.write(content)
+    file_path = os.path.join(company_dir, f"{uuid.uuid4().hex}_{nombre}")
+    try:
+        os.makedirs(company_dir, exist_ok=True)
+        async with aiofiles.open(file_path, "wb") as f:
+            await f.write(content)
+    except OSError as exc:
+        logger.error("Almacenamiento de adjuntos no disponible: %s", type(exc).__name__)
+        try:
+            os.remove(file_path)  # una escritura interrumpida no deja un fichero a medias
+        except OSError:
+            pass
+        raise HTTPException(
+            status_code=503,
+            detail="No se pudo guardar el adjunto: el almacenamiento no está disponible. Avise al administrador.",
+        ) from None
 
     evidence_type = evidence_type or ("photo" if (file.content_type or "").startswith("image/") else "document")
-    evidence = await svc.create_evidence(
-        event_id=event_id,
-        file_name=file.filename or safe_name,
-        file_path=file_path,
-        file_size=len(content),
-        mime_type=file.content_type or "application/octet-stream",
-        evidence_type=evidence_type,
-        description=description or None,
-    )
+    try:
+        evidence = await svc.create_evidence(
+            event_id=event_id,
+            file_name=nombre,
+            file_path=file_path,
+            file_size=len(content),
+            mime_type=file.content_type or "application/octet-stream",
+            evidence_type=evidence_type,
+            description=description or None,
+        )
+    except Exception:
+        if os.path.exists(file_path):
+            os.remove(file_path)
+        raise
     return schemas.EvidenceRead.model_validate(evidence)
 
 

@@ -58,6 +58,10 @@ EXPOSE 8000
 # GA-REM-024: el entrypoint aplica las migraciones antes de ceder el control al servidor.
 COPY docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
 
+# Adjuntos (`MEDIA_DIR`) y exportaciones SAP: el proceso no corre como root, así que el
+# directorio nace con su dueño. Un volumen vacío montado encima hereda esta propiedad.
+RUN mkdir -p /app/media/sap_exports && chown -R avicola:avicola /app/media
+
 # Run as non-root
 USER avicola
 

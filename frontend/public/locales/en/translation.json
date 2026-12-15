@@ -205,6 +205,8 @@
     "reload": "Reload the page"
   },
   "common": {
+    "farmOrHatchery": "Farm / Hatchery",
+    "houseOrMachine": "House / Machine",
     "save": "Save",
     "cancel": "Cancel",
     "delete": "Delete",
@@ -1023,6 +1025,12 @@
     "currentPasswordRequired": "You must enter your current password"
   },
   "operations": {
+    "transferred": "Transferred",
+    "commercial": "Commercial",
+    "eggsReceivedRequired": "Enter the number of eggs received (greater than zero)",
+    "eggClassRequired": "Enter the quantity of at least one egg class",
+    "loadQuantityRequired": "Enter the number of eggs set (greater than zero)",
+    "transferQuantityRequired": "Enter the number of eggs transferred (greater than zero)",
     "title": "Operations",
     "subtitle": "Operational record",
     "lot": "Lot",

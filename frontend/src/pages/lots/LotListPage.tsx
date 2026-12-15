@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback } from 'react'
+import { leerFiltro, guardarFiltro } from '../../utils/filtros'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router-dom'
 import { Plus } from 'lucide-react'
@@ -33,7 +34,7 @@ export default function LotListPage() {
  try { return sessionStorage.getItem('ga.filters.lots.birdType') ?? '' } catch { return '' }
  })
  // `QA-014`/`QA-018`: filtro por granja (servidor) y catálogo de granjas.
- const [farmId, setFarmId] = useState('')
+ const [farmId, setFarmId] = useState(() => leerFiltro('lots.farmId'))
  const [farms, setFarms] = useState<any[]>([])
  // `R-212` · AC-04.
  const [estado, setEstado] = useState<'ok' | 'prohibido' | 'error'>('ok')
@@ -112,6 +113,8 @@ export default function LotListPage() {
  } catch { /* storage no disponible */ }
  }, [birdType])
 
+ useEffect(() => { guardarFiltro('lots.farmId', farmId) }, [farmId])
+
  const activeLots = lots.filter(l => l.status === 'active').length
  const closedLots = lots.filter(l => l.status === 'closed').length
 
@@ -160,7 +163,7 @@ export default function LotListPage() {
  {hayUnidades && (
  <div className="flex flex-wrap gap-3 mb-4">
  <label className="flex items-center gap-2 text-sm text-slate-600">
- <span>{t('common.farm', 'Granja')}</span>
+ <span>{t('common.farmOrHatchery', 'Granja / Incubadora')}</span>
  <select
  value={farmId}
  onChange={e => setFarmId(e.target.value)}
@@ -199,7 +202,7 @@ export default function LotListPage() {
  {t(`lotStatus.${lot.status}`, String(lot.status))}
  </span>
  </div>
- <p className="text-sm text-slate-600">{t('common.farm', 'Granja')}: {lot.farm_name ?? '—'}</p>
+ <p className="text-sm text-slate-600">{t('common.farmOrHatchery', 'Granja / Incubadora')}: {lot.farm_name ?? '—'}</p>
  <p className="text-sm text-slate-600">{t(`birdTypes.${lot.bird_type}`, String(lot.bird_type || t('lots.noType')))}</p>
  <p className="text-xs text-slate-400 mt-1">{t('lots.startPrefix')}{formatFecha(lot.start_date)}</p>
  </Link>
@@ -212,7 +215,7 @@ export default function LotListPage() {
  <thead className="bg-slate-50 border-b border-slate-200">
  <tr>
  <th className="px-4 py-3 text-left font-semibold text-slate-600">{t('lots.code')}</th>
- <th className="px-4 py-3 text-left font-semibold text-slate-600">{t('common.farm', 'Granja')}</th>
+ <th className="px-4 py-3 text-left font-semibold text-slate-600">{t('common.farmOrHatchery', 'Granja / Incubadora')}</th>
  <th className="px-4 py-3 text-left font-semibold text-slate-600">{t('lots.type')}</th>
  <th className="px-4 py-3 text-left font-semibold text-slate-600">{t('lots.status')}</th>
  <th className="px-4 py-3 text-left font-semibold text-slate-600">{t('lots.start')}</th>

@@ -1,0 +1,13 @@
+# Contenido de las imagenes publicadas vs commit (sin ejecutarlas) - 2026-12-14 20:31:08 -0500
+# No es verificacion de UAT.
+== globalavicola-backend:dev
+   digest sha256:5bc46bbb6f10f71b4d4aab316fc0b61f8dd5e4d2d01582bd59af0d286d809843
+   dev = sha-d4c3544: True
+   revision declarada: d4c35446766c057aa31e4180705f61324208ebe5 (coincide: True)
+   codigo backend (.py de app y alembic): 166/166 identicos, 0 distintos, 0 ausentes
+== globalavicola-frontend:dev
+   digest sha256:57bb569715e92949db2721192f356de2416e69ffbe6d45d43baf925ba632ba62
+   dev = sha-d4c3544: True
+   revision declarada: d4c35446766c057aa31e4180705f61324208ebe5 (coincide: True)
+   version.json: d4c35446766c057aa31e4180705f61324208ebe5 (coincide: True)
+   traducciones servidas: 2/2 identicos, 0 distintos, 0 ausentes

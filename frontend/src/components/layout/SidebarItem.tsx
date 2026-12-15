@@ -1,4 +1,5 @@
 import { Link, useLocation } from 'react-router-dom'
+import { borrarFiltros } from '../../utils/filtros'
 import { useTranslation } from 'react-i18next'
 import { type LucideIcon } from 'lucide-react'
 import { isPathActive } from '../../data/navigationConfig'
@@ -34,7 +35,7 @@ export default function SidebarItem({
  return (
  <Link
  to={to}
- onClick={onClick}
+ onClick={() => { borrarFiltros(); onClick?.() }}
  className={`
  flex items-center gap-2 py-1.5 rounded-lg text-sm transition-colors duration-100
  ${paddingByDepth[depth] ?? paddingByDepth[0]}

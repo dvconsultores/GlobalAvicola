@@ -1,0 +1,14 @@
+IMPLEMENTATION_SHA=4b45dd056c168d1ce127cd44a57c2c1480105b81
+M01 quitar validación obligatoria de recepción: KILLED rc=1 · ==================== 1 failed, 8 passed, 1 warning in 4.95s ====================
+M02 quitar control de empresa de la máquina: KILLED rc=1 · =================== 1 failed, 25 passed, 1 warning in 25.42s ===================
+M03 aceptar incubadora inactiva o ajena a la planta: KILLED rc=1 · ==================== 1 failed, 8 passed, 1 warning in 5.01s ====================
+M04 permitir cantidades negativas: KILLED rc=1 · ==================== 1 failed, 8 passed, 1 warning in 5.01s ====================
+M05 ignorar saldo insuficiente al corregir: KILLED rc=1 · ==================== 1 failed, 2 passed, 1 warning in 3.07s ====================
+M06 omitir la relación con la máquina: KILLED rc=1 · ==================== 2 failed, 7 passed, 1 warning in 5.40s ====================
+M07 alterar la asociación por lote en el filtro de granja: KILLED rc=1 · ==================== 2 failed, 7 passed, 1 warning in 5.27s ====================
+M08 aceptar corrección incompatible con BR-21: KILLED rc=1 · ==================== 1 failed, 2 passed, 1 warning in 3.09s ====================
+M09 quitar la validación de destino (OD-10.b, existente): KILLED rc=1 · ==================== 1 failed, 8 passed, 1 warning in 4.96s ====================
+M10 saldo UNKNOWN convertido en 0: KILLED rc=1 · =================== 6 failed, 5 passed, 3 warnings in 8.57s ====================
+M11 la pantalla permite recepción vacía: KILLED rc=1 · Tests  1 failed | 7 passed (8)
+M12 la etapa vuelve a no viajar al servidor: KILLED rc=1 · Tests  1 failed | 7 passed (8)
+ARBOL_DESPUES_DE_RESTAURAR=LIMPIO

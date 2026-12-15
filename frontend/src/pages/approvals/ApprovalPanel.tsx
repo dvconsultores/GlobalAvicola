@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from 'react'
+import { leerFiltro, guardarFiltro } from '../../utils/filtros'
 import { useTranslation } from 'react-i18next'
 import { Link } from 'react-router-dom'
 import { Check, CheckCircle, X, ArrowLeft, Search, Clock } from 'lucide-react'
@@ -29,8 +30,8 @@ export default function ApprovalPanel() {
  const [events, setEvents] = useState<any[]>([])
  const [loading, setLoading] = useState(true)
  const [total, setTotal] = useState(0)
- const [lotCode, setLotCode] = useState('')
- const [farmId, setFarmId] = useState('')
+ const [lotCode, setLotCode] = useState(() => leerFiltro('approvals.lotCode'))
+ const [farmId, setFarmId] = useState(() => leerFiltro('approvals.farmId'))
  const [farms, setFarms] = useState<any[]>([])
  const [page, setPage] = useState(0)
  const [rejectReason, setRejectReason] = useState('')
@@ -71,6 +72,11 @@ export default function ApprovalPanel() {
  .then(r => setFarms(Array.isArray(r.data) ? r.data : (r.data?.items ?? [])))
  .catch(() => {})
  }, [])
+
+ useEffect(() => {
+   guardarFiltro('approvals.lotCode', lotCode)
+   guardarFiltro('approvals.farmId', farmId)
+ }, [lotCode, farmId])
 
  const handleApprove = async (eventId: number) => {
  // `R-220` · A9 (C#35): un gesto, una mutación — el doble clic no duplica POSTs.
@@ -230,10 +236,10 @@ export default function ApprovalPanel() {
  </FilterGroup>
 
  {/* `QA-015`: filtro por granja — viaja como `farm_id` a /approvals/pending. */}
- <FilterGroup label={t('common.farm', 'Granja')}>
+ <FilterGroup label={t('common.farmOrHatchery', 'Granja / Incubadora')}>
  <select
  data-testid="approval-filter-farm"
- aria-label={t('common.farm', 'Granja')}
+ aria-label={t('common.farmOrHatchery', 'Granja / Incubadora')}
  value={farmId}
  onChange={e => { setFarmId(e.target.value); setPage(0) }}
  className="border border-slate-300 rounded-lg px-3 py-2 text-sm focus:border-blue-500 focus:ring-1 focus:ring-blue-500 outline-none"
@@ -281,7 +287,7 @@ export default function ApprovalPanel() {
  <p className="text-xs text-slate-400 mt-0.5">{String(t('review.lotPrefix', 'Lote'))} {lotLabel(event)} · {formatFecha(event.event_date)}</p>
  {/* `QA-015`: granja, autor del registro y su fecha, también en móvil. */}
  <p className="text-xs text-slate-400 mt-0.5">
- {t('common.farm', 'Granja')}: {event.farm_name ?? '—'} · {t('common.registeredBy', 'Registrado por')}: {event.registered_by_name ?? '—'} · {formatFechaHora(event.created_at)}
+ {t('common.farmOrHatchery', 'Granja / Incubadora')}: {event.farm_name ?? '—'} · {t('common.registeredBy', 'Registrado por')}: {event.registered_by_name ?? '—'} · {formatFechaHora(event.created_at)}
  </p>
  </div>
  </div>
@@ -316,7 +322,7 @@ export default function ApprovalPanel() {
  <th className="px-4 py-3.5 text-left font-semibold text-slate-600 text-xs uppercase tracking-wider">{t('common.id')}</th>
  <th className="px-4 py-3.5 text-left font-semibold text-slate-600 text-xs uppercase tracking-wider">{t('common.type', 'Tipo')}</th>
  <th className="px-4 py-3.5 text-left font-semibold text-slate-600 text-xs uppercase tracking-wider">{t('review.lot', 'Lote')}</th>
- <th className="px-4 py-3.5 text-left font-semibold text-slate-600 text-xs uppercase tracking-wider">{t('common.farm', 'Granja')}</th>
+ <th className="px-4 py-3.5 text-left font-semibold text-slate-600 text-xs uppercase tracking-wider">{t('common.farmOrHatchery', 'Granja / Incubadora')}</th>
  <th className="px-4 py-3.5 text-left font-semibold text-slate-600 text-xs uppercase tracking-wider">{t('common.registeredBy', 'Registrado por')}</th>
  <th className="px-4 py-3.5 text-left font-semibold text-slate-600 text-xs uppercase tracking-wider">{t('common.eventDate', 'Fecha del evento')}</th>
  <th className="px-4 py-3.5 text-left font-semibold text-slate-600 text-xs uppercase tracking-wider">{t('common.registeredAt', 'Fecha de registro')}</th>

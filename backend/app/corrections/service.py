@@ -195,6 +195,55 @@ class CorrectionService:
         except BusinessRuleViolation:
             raise BusinessRuleViolation(MENSAJE_TIPO_DE_CORRECCION, "RR-27") from None
 
+    async def _revalidar_cantidad_de_aves(self, event, fila, valor, operaciones) -> None:
+        """`SPEC 021` C1/C2: corregir una cantidad nunca deja saldo negativo ni rompe `BR-21`.
+
+        Las salidas se miden por el **delta** al alza; las entradas, por lo que se retira al bajar.
+        """
+        from ..operations.validators import (
+            BusinessRuleViolation,
+            bloquear_saldo_del_lote,
+            get_current_bird_balance,
+            get_viable_chick_balance,
+            validate_birth_registration,
+            validate_retiro_de_entrada,
+        )
+
+        suma_actual = sum(bm.quantity or 0 for bm in event.bird_movements)
+        suma_nueva = suma_actual - (fila.quantity or 0) + (valor or 0)
+        delta = suma_nueva - suma_actual
+
+        if event.event_type in SALIDAS_DE_AVES:
+            if suma_nueva <= 0:
+                raise BusinessRuleViolation(
+                    f"La cantidad total de la {_ETIQUETA_SALIDA.get(event.event_type, 'salida')} "
+                    "debe ser mayor a cero", "BR-01")
+            if delta <= 0:
+                return
+            await bloquear_saldo_del_lote(self.db, event.lot_id)
+            saldos = [(get_current_bird_balance, "aves disponibles", "BR-01")]
+            if event.event_type == EventType.CHICK_DISPATCH:
+                saldos.insert(0, (get_viable_chick_balance, "pollitos viables", "BR-04"))
+            for saldo_de, nombre, regla in saldos:
+                saldo = await saldo_de(self.db, event.lot_id)
+                if delta > saldo:
+                    raise BusinessRuleViolation(
+                        f"La cantidad corregida ({suma_nueva}) excede el saldo de {nombre} "
+                        f"({saldo + suma_actual})", regla)
+            return
+
+        if event.event_type not in (EventType.BIRD_RECEPTION, EventType.BIRTH_REGISTRATION):
+            return
+        if (event.event_type == EventType.BIRTH_REGISTRATION
+                and event.chicks_healthy is not None and event.chicks_weak is not None):
+            validate_birth_registration(
+                event.event_type, await operaciones._tipo_de_lote(event.lot_id),
+                event.chicks_healthy, event.chicks_weak,
+                [(bm.sex, valor if bm.id == fila.id else bm.quantity) for bm in event.bird_movements])
+        if delta < 0:
+            await bloquear_saldo_del_lote(self.db, event.lot_id)
+            await validate_retiro_de_entrada(self.db, event, -delta, "Corregir la cantidad")
+
     async def _corregir_submovimiento(self, event, data: schemas.CorrectionCreate, operaciones) -> tuple[str | None, str | None]:
         """Aplica la corrección a una fila de `bird_movements` / `feed_movements`.
 
@@ -234,28 +283,8 @@ class CorrectionService:
         valor = _convertir_valor_de_fila(data.field_name, campo, data.corrected_value)
         valor_previo = getattr(fila, campo, None)
 
-        if (tabla == "bird_movements" and campo == "quantity"
-                and event.event_type in SALIDAS_DE_AVES and event.lot_id is not None):
-            from ..operations.validators import (
-                BusinessRuleViolation,
-                bloquear_saldo_del_lote,
-                get_current_bird_balance,
-            )
-
-            suma_actual = sum(bm.quantity or 0 for bm in event.bird_movements)
-            suma_nueva = suma_actual - (fila.quantity or 0) + (valor or 0)
-            if suma_nueva <= 0:
-                raise BusinessRuleViolation(
-                    f"La cantidad total de la {_ETIQUETA_SALIDA.get(event.event_type, 'salida')} "
-                    "debe ser mayor a cero", "BR-01")
-            delta = suma_nueva - suma_actual
-            if delta > 0:
-                await bloquear_saldo_del_lote(self.db, event.lot_id)
-                saldo = await get_current_bird_balance(self.db, event.lot_id)
-                if delta > saldo:
-                    raise BusinessRuleViolation(
-                        f"La cantidad corregida ({suma_nueva}) excede el saldo de aves "
-                        f"disponibles ({saldo + suma_actual})", "BR-01")
+        if tabla == "bird_movements" and campo == "quantity" and event.lot_id is not None:
+            await self._revalidar_cantidad_de_aves(event, fila, valor, operaciones)
 
         if (tabla == "bird_movements" and campo == "avg_weight"
                 and event.event_type == EventType.WEIGHT_RECORDING):
@@ -501,12 +530,14 @@ ESTADO_ES = {
 }
 
 #: Salidas humanas del saldo de aves cuya cantidad se mide por delta al corregir (`BR-01`).
-SALIDAS_DE_AVES = (EventType.MORTALITY_RECORDING, EventType.CULL_RECORDING, EventType.BIRD_EXIT)
+SALIDAS_DE_AVES = (EventType.MORTALITY_RECORDING, EventType.CULL_RECORDING, EventType.BIRD_EXIT,
+                   EventType.CHICK_DISPATCH)
 
 _ETIQUETA_SALIDA = {
     EventType.MORTALITY_RECORDING: "mortalidad",
     EventType.CULL_RECORDING: "descarte",
     EventType.BIRD_EXIT: "salida de aves",
+    EventType.CHICK_DISPATCH: "salida de pollitos",
 }
 
 #: Campos del evento que no se ofrecen en el selector de corrección: se corrigen editando

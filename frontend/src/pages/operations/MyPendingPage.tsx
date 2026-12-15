@@ -109,7 +109,7 @@ export default function MyPendingPage() {
  </div>
  {/* `QA-014`: granja del evento (puede venir nula). */}
  <p className="text-xs text-slate-500 mt-1">
- {t('common.farm', 'Granja')}: {op.farm_name ?? '—'}
+ {t('common.farmOrHatchery', 'Granja / Incubadora')}: {op.farm_name ?? '—'}
  </p>
  </button>
  ))}

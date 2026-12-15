@@ -136,6 +136,8 @@ class HatcheryParamsCreateSchema(HatcheryParamsSchema):
     def _al_menos_un_campo(self):
         if all(v is None for v in self.model_dump().values()):
             raise ValueError("hatchery_params: cada fila debe declarar al menos un campo")
+        if any((v or 0) < 0 for v in (self.quantity_loaded, self.quantity_transferred)):
+            raise ValueError("hatchery_params: las cantidades no pueden ser negativas")
         return self
 
 
@@ -290,6 +292,9 @@ class OperationalEventRead(OperationalEventBase):
     farm_name: Optional[str] = None
     #: `AC-S1-I01`: la nave del evento, para que el detalle no muestre un id numérico.
     house_name: Optional[str] = None
+    #: `HS1-A1` (`GA-UAT-HATCHERY-S1`): el `bird_type` del lote en texto, para que el
+    #: consumidor distinga un evento de planta incubadora sin traducir ids.
+    lot_bird_type: Optional[str] = None
     registered_by_name: Optional[str] = None
     model_config = {"from_attributes": True}
 

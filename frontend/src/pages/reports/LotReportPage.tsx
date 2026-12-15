@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
+import { etiquetaGranja, etiquetaGalpon } from '../../utils/incubadora'
 import { useParams } from 'react-router-dom'
 import { Download, TrendingUp, Activity } from 'lucide-react'
 import BackNavigation from '../../components/layout/BackNavigation'
@@ -54,8 +55,8 @@ export default function LotReportPage() {
  males: t('reports.males', 'Machos'), females: t('reports.females', 'Hembras'),
  total_events: t('dashboard.totalEvents', 'Total eventos'),
  // `UAT S1` · AC-S1-R02: ubicación del lote en el exporte.
- farm_name: t('reports.exportHeaders.farm_name', 'Granja'),
- house_name: t('reports.exportHeaders.house_name', 'Galpón'),
+ farm_name: etiquetaGranja(t, report?.lot, 'reports.exportHeaders.farm_name'),
+ house_name: etiquetaGalpon(t, report?.lot, 'reports.exportHeaders.house_name'),
  }
  const rows = lotReportToRows(report, (k, d) => String(t(k, d ?? k)))
  const lotCode = report?.lot?.lot_code ?? id
@@ -99,10 +100,10 @@ export default function LotReportPage() {
  <div className="flex justify-between"><dt className="text-slate-500">{t('lots.type', 'Tipo')}</dt><dd>{t(`birdTypes.${String(report.lot.bird_type)}`, String(report.lot.bird_type))}</dd></div>
  )}
  {report.lot?.farm_name && (
- <div className="flex justify-between"><dt className="text-slate-500">{t('lots.farm', 'Granja')}</dt><dd>{report.lot.farm_name}</dd></div>
+ <div className="flex justify-between"><dt className="text-slate-500">{etiquetaGranja(t, report.lot, 'lots.farm')}</dt><dd>{report.lot.farm_name}</dd></div>
  )}
  {report.lot?.house_name && (
- <div className="flex justify-between"><dt className="text-slate-500">{t('lots.house', 'Galpón')}</dt><dd>{report.lot.house_name}</dd></div>
+ <div className="flex justify-between"><dt className="text-slate-500">{etiquetaGalpon(t, report.lot, 'lots.house')}</dt><dd>{report.lot.house_name}</dd></div>
  )}
  {report.lot?.end_date && (
  <div className="flex justify-between"><dt className="text-slate-500">{t('lots.end', 'Cierre')}</dt><dd>{report.lot.end_date}</dd></div>

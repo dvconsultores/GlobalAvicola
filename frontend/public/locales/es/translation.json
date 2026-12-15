@@ -205,6 +205,8 @@
     "reload": "Recargar la página"
   },
   "common": {
+    "farmOrHatchery": "Granja / Incubadora",
+    "houseOrMachine": "Galpón / Máquina",
     "save": "Guardar",
     "cancel": "Cancelar",
     "delete": "Eliminar",
@@ -1023,6 +1025,12 @@
     "currentPasswordRequired": "Debe indicar su contraseña actual"
   },
   "operations": {
+    "transferred": "Transferidos",
+    "commercial": "Comerciales",
+    "eggsReceivedRequired": "Indique la cantidad de huevos recibidos (mayor que cero)",
+    "eggClassRequired": "Indique la cantidad de al menos una clase de huevo",
+    "loadQuantityRequired": "Indique la cantidad de huevos cargados (mayor que cero)",
+    "transferQuantityRequired": "Indique la cantidad de huevos transferidos (mayor que cero)",
     "title": "Operaciones",
     "subtitle": "Registro operativo",
     "lot": "Lote",

@@ -1332,3 +1332,59 @@ async def validate_farm_house(event_type: str, farm_id: int | None, house_id: in
                 raise BusinessRuleViolation("La inspección de granja requiere al menos un galpón", "BR-08")
             raise BusinessRuleViolation(f"El evento '{event_type}' requiere un galpón asignado", "BR-08")
 
+
+#: `GA-UAT-HATCHERY-S1` · `SPEC 021` B1..B4: una operación de incubadora no se guarda vacía.
+def validate_minimos_de_incubadora(event_type, egg_movements=None, hatchery_params=None,
+                                   inspection_details=None, observations=None,
+                                   n_evidencias: int = 0) -> None:
+    """El dato sin el cual la operación no dice nada, por tipo de evento.
+
+    No exige planta, máquina, origen ni orden: son decisiones pendientes del propietario.
+    """
+    tipo = getattr(event_type, "value", event_type)
+    huevos = [(getattr(m, "egg_type", None), getattr(m, "quantity", None) or 0)
+              for m in (egg_movements or [])]
+    params = list(hatchery_params or [])
+    if tipo == EventType.HATCHERY_INSPECTION.value:
+        medido = any(getattr(p, c, None) is not None
+                     for p in params for c in ("temperature", "humidity", "co2"))
+        detalle = any(detalle_de_inspeccion_con_contenido(d) for d in (inspection_details or []))
+        if not (medido or detalle or _con_texto(observations) or (n_evidencias or 0) > 0):
+            raise BusinessRuleViolation(
+                "Registre al menos un dato de la inspección: temperatura, humedad, CO₂ u observación",
+                "RR-28")
+    elif tipo == EventType.EGG_RECEPTION_HATCHERY.value:
+        if sum(q for t, q in huevos if t == "fertile") <= 0:
+            raise BusinessRuleViolation(
+                "Indique la cantidad de huevos fértiles recibidos (mayor que cero)", "HS1-B2")
+    elif tipo in (EventType.EGG_RECEPTION_CLASSIFICATION.value, EventType.OVOSCOPY.value):
+        if not any(q > 0 for _tipo, q in huevos):
+            raise BusinessRuleViolation("Indique la cantidad de al menos una clase de huevo", "HS1-B3")
+    elif tipo == EventType.TRANSFER_TO_HATCHER.value:
+        if sum(getattr(p, "quantity_transferred", None) or 0 for p in params) <= 0:
+            raise BusinessRuleViolation(
+                "Indique la cantidad de huevos transferidos (mayor que cero)", "HS1-B4")
+
+
+async def validate_equipos_de_incubacion(db: AsyncSession, hatchery_params=None) -> None:
+    """`SPEC 021` B5: una referencia nueva a máquina exige que esté activa y sea de la planta declarada.
+
+    La pertenencia a la empresa ya la verificó `verificar_catalogos_del_evento`.
+    """
+    from ..masters.models import Hatcher, Incubator
+
+    for p in hatchery_params or []:
+        for modelo, campo, etiqueta in ((Incubator, "incubator_id", "incubadora"),
+                                        (Hatcher, "hatcher_id", "nacedora")):
+            valor = getattr(p, campo, None)
+            if valor is None:
+                continue
+            fila = (await db.execute(
+                select(modelo.hatchery_id, modelo.is_active).where(modelo.id == valor))).one_or_none()
+            if fila is None:
+                raise BusinessRuleViolation(f"La {etiqueta} no existe", "BR-07")
+            if fila[1] is False:
+                raise BusinessRuleViolation(f"La {etiqueta} seleccionada está inactiva", "BR-07")
+            if p.hatchery_id is not None and fila[0] != p.hatchery_id:
+                raise BusinessRuleViolation(
+                    f"La {etiqueta} no pertenece a la planta seleccionada", "BR-07")

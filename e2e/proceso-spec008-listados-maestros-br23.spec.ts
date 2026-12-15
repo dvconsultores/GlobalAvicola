@@ -87,7 +87,8 @@ test.describe('SPEC 008 · listados maestros, origen y BR-23', () => {
     await entrar(page, 'admin')
     await page.goto('/operations')
 
-    for (const cabecera of ['Lote', 'Granja', 'Fecha del evento', 'Registrado por', 'Fecha de registro']) {
+    // `SPEC 021` A4: en listas mixtas la cabecera nombra granja o incubadora.
+    for (const cabecera of ['Lote', 'Granja / Incubadora', 'Fecha del evento', 'Registrado por', 'Fecha de registro']) {
       await expect(page.getByText(cabecera, { exact: true }).first(),
         `falta la cabecera «${cabecera}» en el historial`).toBeVisible({ timeout: 20_000 })
     }

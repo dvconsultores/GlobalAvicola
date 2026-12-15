@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react'
+import { leerFiltro, guardarFiltro } from '../../utils/filtros'
 import { useTranslation } from 'react-i18next'
 import { Link, useSearchParams } from 'react-router-dom'
 import {
@@ -67,17 +68,17 @@ export default function ReviewCenter() {
  toastRef.current = toast
 
  // Estado activo desde URL (default: pending_review)
- const activeTab = (searchParams.get('status') as StatusTab) || 'pending_review'
+ const activeTab = ((searchParams.get('status') || leerFiltro('review.status')) as StatusTab) || 'pending_review'
 
  const [events, setEvents] = useState<any[]>([])
  const [loading, setLoading] = useState(true)
  const [total, setTotal] = useState(0)
- const [lotCode, setLotCode] = useState('')
- const [eventType, setEventType] = useState('')
- const [dateFrom, setDateFrom] = useState('')
- const [dateTo, setDateTo] = useState('')
- const [farmId, setFarmId] = useState('')
- const [operatorId, setOperatorId] = useState('')
+ const [lotCode, setLotCode] = useState(() => leerFiltro('review.lotCode'))
+ const [eventType, setEventType] = useState(() => leerFiltro('review.eventType'))
+ const [dateFrom, setDateFrom] = useState(() => leerFiltro('review.dateFrom'))
+ const [dateTo, setDateTo] = useState(() => leerFiltro('review.dateTo'))
+ const [farmId, setFarmId] = useState(() => leerFiltro('review.farmId'))
+ const [operatorId, setOperatorId] = useState(() => leerFiltro('review.operatorId'))
  const [farms, setFarms] = useState<any[]>([])
  const [users, setUsers] = useState<any[]>([])
  const [page, setPage] = useState(0)
@@ -161,6 +162,12 @@ export default function ReviewCenter() {
  api.get('/users?limit=100').then(r => setUsers(r.data || [])).catch(() => {})
  }
  }, [])
+
+ useEffect(() => {
+   Object.entries({ lotCode, eventType, dateFrom, dateTo, farmId, operatorId })
+     .forEach(([clave, valor]) => guardarFiltro(`review.${clave}`, valor))
+   guardarFiltro('review.status', activeTab === 'pending_review' ? '' : activeTab)
+ }, [lotCode, eventType, dateFrom, dateTo, farmId, operatorId, activeTab])
 
  const clearFilters = () => {
  setLotCode('')
@@ -293,7 +300,7 @@ export default function ReviewCenter() {
  />
  </FilterGroup>
 
- <FilterGroup label={t('review.farm', 'Granja')}>
+ <FilterGroup label={t('common.farmOrHatchery', 'Granja / Incubadora')}>
  <select
  value={farmId}
  onChange={e => { setFarmId(e.target.value); setPage(0) }}
@@ -430,7 +437,7 @@ export default function ReviewCenter() {
  </p>
  {/* `QA-014`: granja y quién registró el hecho, visibles también en móvil. */}
  <p className="text-xs text-slate-400 mt-0.5">
- {t('common.farm', 'Granja')}: {event.farm_name ?? '—'} · {t('common.registeredBy', 'Registrado por')}: {event.registered_by_name ?? '—'}
+ {t('common.farmOrHatchery', 'Granja / Incubadora')}: {event.farm_name ?? '—'} · {t('common.registeredBy', 'Registrado por')}: {event.registered_by_name ?? '—'}
  </p>
  </div>
  </div>
@@ -477,7 +484,7 @@ export default function ReviewCenter() {
  <th className="px-4 py-3.5 text-left font-semibold text-slate-600 text-xs uppercase tracking-wider">{t('review.id', 'ID')}</th>
  <th className="px-4 py-3.5 text-left font-semibold text-slate-600 text-xs uppercase tracking-wider">{t('common.type', 'Tipo')}</th>
  <th className="px-4 py-3.5 text-left font-semibold text-slate-600 text-xs uppercase tracking-wider">{t('review.lot', 'Lote')}</th>
- <th className="px-4 py-3.5 text-left font-semibold text-slate-600 text-xs uppercase tracking-wider">{t('common.farm', 'Granja')}</th>
+ <th className="px-4 py-3.5 text-left font-semibold text-slate-600 text-xs uppercase tracking-wider">{t('common.farmOrHatchery', 'Granja / Incubadora')}</th>
  <th className="px-4 py-3.5 text-left font-semibold text-slate-600 text-xs uppercase tracking-wider">{t('common.registeredBy', 'Registrado por')}</th>
  <th className="px-4 py-3.5 text-left font-semibold text-slate-600 text-xs uppercase tracking-wider">{t('common.eventDate', 'Fecha del evento')}</th>
  <th className="px-4 py-3.5 text-left font-semibold text-slate-600 text-xs uppercase tracking-wider">{t('common.registeredAt', 'Fecha de registro')}</th>

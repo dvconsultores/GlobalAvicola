@@ -1,4 +1,5 @@
 import { useMemo } from 'react'
+import { borrarFiltros } from '../../utils/filtros'
 import { Link, useLocation } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { useAuthStore } from '../../stores/auth.store'
@@ -30,6 +31,7 @@ export default function MobileNav() {
  const items = useMemo(() => ITEMS.filter((it) => canAccessCapability(it.spec, user)), [user])
 
  const handleNavClick = (itemId: string) => {
+   borrarFiltros()
  if (itemId === 'poultry') {
  // Siempre abrir Gestión Avícola desde su nivel inicial.
  sessionStorage.removeItem('menuHubStack:poultry')

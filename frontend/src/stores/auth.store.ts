@@ -1,4 +1,5 @@
 import { create } from 'zustand'
+import { borrarFiltros } from '../utils/filtros'
 import { isTMA } from '@telegram-apps/sdk'
 import api from '../services/api'
 
@@ -146,6 +147,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     // `GA-REM-003` · AC04: revocar en el servidor antes de olvidar la credencial.
     // Best-effort: el estado local se limpia igual (una red caída no debe dejar la UI
     // «dentro»); el refresh queda sin revocar sólo si la petición no llegó.
+    borrarFiltros()
     const revocable = refreshToken
     accessToken = null
     refreshToken = null

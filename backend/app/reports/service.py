@@ -8,8 +8,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..lots.models import LotPhase, OpeningBalance
 from ..lots.service import _dia
-from ..masters.models import Farm, House, Lot
+from ..masters.models import Lot
 from ..operations.models import BirdMovement, EggMovement, EventStatus, EventType, FeedMovement, OperationalEvent
+from ..operations.enrichment import ubicacion_de_lote
 
 
 #: `GA-REM-022` (R-141, Owner 2026-09-16): el conjunto de estados del detalle
@@ -531,12 +532,7 @@ class ReportsService:
         )
         status_dist = {row.status.value: row.cnt for row in status_result.fetchall()}
 
-        farm_name = None
-        if getattr(lot, "farm_id", None):
-            farm_name = (await self.db.execute(select(Farm.name).where(Farm.id == lot.farm_id))).scalar_one_or_none()
-        house_name = None
-        if getattr(lot, "house_id", None):
-            house_name = (await self.db.execute(select(House.name).where(House.id == lot.house_id))).scalar_one_or_none()
+        farm_name, house_name = await ubicacion_de_lote(self.db, lot)
         tipo_de_ave = getattr(lot, "bird_type", None)
         tipo_de_ave = getattr(tipo_de_ave, "value", tipo_de_ave)
 
