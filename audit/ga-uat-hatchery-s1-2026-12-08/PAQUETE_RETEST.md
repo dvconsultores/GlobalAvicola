@@ -54,16 +54,16 @@ No anote esto como error: falta una decisión.
 | HAT-S1-08 | BLOQUEADO_POR_INFRAESTRUCTURA | Corregido; falta probar en el servidor |
 | HAT-S1-09 | BLOQUEADO_POR_INFRAESTRUCTURA | Corregido, sin verificar en pruebas |
 | HAT-S1-10 | BLOQUEADO_POR_INFRAESTRUCTURA | Corregido, sin verificar en pruebas |
-| HAT-S1-11 | PENDIENTE_DECISION_FUNCIONAL | Corregir huevos: decisión 2. La corrección de aves ya está protegida |
+| HAT-S1-11 | PENDIENTE_DECISION_FUNCIONAL | Corregir huevos: DEC-02. La corrección de aves ya está protegida |
 | HAT-S1-12 | BLOQUEADO_POR_INFRAESTRUCTURA | Corregido, sin verificar en pruebas |
 | HAT-S1-13 | BLOQUEADO_POR_INFRAESTRUCTURA | Corregido, sin verificar en pruebas |
-| HAT-S1-14 | BLOQUEADO_POR_INFRAESTRUCTURA | Cantidad corregida; otros datos: decisión 6 |
+| HAT-S1-14 | BLOQUEADO_POR_INFRAESTRUCTURA | Cantidad corregida; otros datos: DEC-03 |
 | HAT-S1-15 | BLOQUEADO_POR_INFRAESTRUCTURA | Corregido, sin verificar en pruebas |
-| HAT-S1-16 | PENDIENTE_DECISION_FUNCIONAL | Decisión 5 |
+| HAT-S1-16 | PENDIENTE_DECISION_FUNCIONAL | DEC-04 |
 | HAT-S1-17 | BLOQUEADO_POR_INFRAESTRUCTURA | Corregido; el día sigue opcional |
-| HAT-S1-18 | BLOQUEADO_POR_INFRAESTRUCTURA | Cantidad corregida; máquina y tope: decisión 5 |
-| HAT-S1-19 | PENDIENTE_DECISION_FUNCIONAL | Decisión 4 |
-| HAT-S1-20 | PENDIENTE_DECISION_FUNCIONAL | Decisión 3 |
+| HAT-S1-18 | BLOQUEADO_POR_INFRAESTRUCTURA | Cantidad corregida; máquina y tope: DEC-04 |
+| HAT-S1-19 | PENDIENTE_DECISION_FUNCIONAL | DEC-05 |
+| HAT-S1-20 | PENDIENTE_DECISION_FUNCIONAL | DEC-06 |
 | HAT-S1-21 | BLOQUEADO_POR_INFRAESTRUCTURA | Corregido, sin verificar en pruebas |
 
 **Total:** 16 corregidos en espera de verificación, 1 comportamiento esperado, 4 pendientes de decisión.
