@@ -1,0 +1,19 @@
+# Sondeo de UAT y produccion (gate 03) - 2026-12-14 20:30:57 -0500
+=== avicola.globaldv.net  DNS: 84.247.161.106 
+https /api/v1/version -> curl: (35) OpenSSL/3.0.22: error:0A000458:SSL routines::tlsv1 unrecognized name  [HTTP 000]
+https /version.json -> curl: (35) OpenSSL/3.0.22: error:0A000458:SSL routines::tlsv1 unrecognized name  [HTTP 000]
+http / -> [HTTP 200] server=openresty
+=== globaldv.net  DNS: 84.247.161.106 
+https /api/v1/version ->  <!DOCTYPE html> <html lang="es">   <head>     <meta charset="UTF-8" />     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=
+https /version.json ->  <!DOCTYPE html> <html lang="es">   <head>     <meta charset="UTF-8" />     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=
+http / -> [HTTP 301] server=openresty
+=== avicola.liderpollo.online  DNS: 198.199.71.8 
+https /api/v1/version -> {"git_sha":"f0459ea065233699e534374dc9a01c84f267d97c","build_time":"2026-12-14T13:43:47Z","environment":"production"} [HTTP 200]
+https /version.json -> {"git_sha":"f0459ea065233699e534374dc9a01c84f267d97c","build_time":"2026-12-14T13:43:44Z"} [HTTP 200]
+http / -> [HTTP 301] server=openresty
+=== pagina por defecto en http://avicola.globaldv.net/
+<title>Default Site</title>
+<h1>Congratulations!</h1>
+<p>You've successfully started the Nginx Proxy Manager.</p>
+<p>If you're seeing this site then you're trying to access a host that isn't set up yet.</p>
+<p>Log in to the Admin panel to get started.</p>

@@ -1,7 +1,8 @@
 # Incubadora — segunda revisión (Yolinel)
 
 **Ambiente de pruebas:** https://avicola.globaldv.net
-**Versión:** la que contiene `1ed906e` o una posterior de `develop`.
+**Versión prevista:** el código certificado en `d4c3544`. El identificador exacto que sirva el ambiente se anota aquí cuando se verifique: _pendiente_.
+**Alcance:** las 16 correcciones de su primera sesión.
 
 > **Todavía no puede empezar.** La dirección de pruebas no está respondiendo. El administrador debe restablecerla y confirmar la versión. Las correcciones **tampoco están** en `avicola.liderpollo.online`.
 
@@ -20,11 +21,24 @@ Anote en cada punto: ✅ bien · ❌ mal (con captura) · ❓ duda. Son 10 prueb
 | P7 | 13, 14, 15, 17, 18 | Intente guardar vacíos: inspección, recepción, clasificación, ovoscopia y transferencia | No se guardan y el mensaje dice qué falta |
 | P8 | 11 | Intente corregir un despacho de pollitos a más de lo nacido | Se rechaza y explica por qué |
 | P9 | Nuevo | En **Reproductoras**, registre un despacho de huevos con incubadora destino | La columna **Granja** muestra su granja, no la planta de destino |
-| P10 | 05 | Registre una inspección de incubadora sin lote | No aparece en «Pendientes por clasificar»; es lo esperado |
+| P10 | 05 | Registre una inspección de incubadora sin lote | No aparece en «Pendientes de clasificar»; es lo esperado |
 
 El adjunto se ve en el detalle del registro (Historial), no en la pantalla de Revisión.
 
-**Lo que todavía no se puede probar:** recepción de huevos y despacho de pollitos en lotes que vienen de la **carga inicial**. El sistema pide una granja que esos lotes no tienen. Depende de la decisión 1 (`DEC-08`). Para probar el recorrido completo use un lote creado con granja y galpón.
+Use las direcciones y usuarios del ambiente de **pruebas**, no los de `avicola.liderpollo.online`.
+
+## Lo que todavía no está definido
+
+No anote esto como error: falta una decisión.
+
+| Decisión | Qué no va a encontrar todavía |
+|---|---|
+| DEC-08 | **Recepción de huevos y despacho de pollitos en lotes de la carga inicial.** El sistema pide una granja que esos lotes no tienen. Use un lote con granja y galpón |
+| DEC-02 | Corregir cantidades de huevos ya registradas |
+| DEC-03 | Más datos obligatorios en la recepción, además de la cantidad |
+| DEC-04 | Máquina obligatoria o tope en la transferencia |
+| DEC-05 | Que nacidos deba ser igual a sanos más débiles |
+| DEC-06 | Destino obligatorio en el despacho de pollitos |
 
 ## Estado de los 21 hallazgos
 
@@ -62,10 +76,4 @@ Son de una copia local de prueba, **no** del ambiente de pruebas: carpeta `cierr
 
 ## Para el administrador
 
-1. `avicola.globaldv.net` responde por HTTP con la página por defecto del proxy y rechaza HTTPS con «unrecognized name»: falta (o está desactivada) la entrada de ese dominio en el proxy inverso, y con ella su certificado. `globaldv.net`, en la misma IP, funciona.
-2. Recrear la entrada del dominio con su certificado, apuntando al contenedor del frontend (puerto 3005 del servidor según `docker-compose.yml`).
-3. En el servidor, actualizar a las imágenes `:dev`: `docker compose -f docker-compose.yml -f docker-compose.develop.yml pull && docker compose -f docker-compose.yml -f docker-compose.develop.yml up -d`
-4. Comprobar la versión: `scripts/verify_runtime_sha.sh https://avicola.globaldv.net <SHA de develop>`
-5. Si al adjuntar aparece «el almacenamiento no está disponible», el volumen conserva permisos antiguos: ejecutar una vez `docker compose exec -u root backend chown -R avicola:avicola /app/media`.
-
-Riesgos: el paso 3 reinicia los servicios de pruebas; el paso 5 cambia propietarios solo dentro del volumen de adjuntos. Ninguno toca producción.
+Los pasos están en `gate-03/INSTRUCCION_ADMIN_UAT.md`.
