@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ..database import Base
 from ..audit.models import AuditAction
 from ..operations.validators import BusinessRuleViolation
+from .models import Farm, Hatchery
 
 
 def _serializable(valor: Any) -> Any:
@@ -70,6 +71,22 @@ class MasterService:
     #: el listado la fila compartida sería inalcanzable aunque la validación la admitiera.
     _CATALOGOS_CON_COMPARTIDOS = {"mortality_causes", "cull_causes"}
 
+    #: Modelos cuya empresa **no** está en la fila sino en su padre — `GA-UAT-BREEDER` · S2.
+    #:
+    #: Ni las máquinas de planta (`incubators`, `hatchers`) ni los galpones (`houses`)
+    #: declaran `company_id`: las primeras son de la empresa de su `hatchery`
+    #: (`hatchery_id` → `Hatchery.company_id`) y los segundos de la de su `farm`
+    #: (`farm_id` → `Farm.company_id`). Sin declararlo, el filtro genérico no encontraba
+    #: `company_id` y el listado —y el detalle, la edición y la baja— alcanzaba máquinas y
+    #: galpones de otra empresa. Se declara por nombre de tabla, como las otras listas, y se
+    #: acota con una subconsulta y no con una unión: el recuento y la paginación siguen
+    #: contando máquinas y galpones, no plantas ni granjas.
+    _INQUILINO_POR_PADRE = {
+        "incubators": ("hatchery_id", Hatchery),
+        "hatchers": ("hatchery_id", Hatchery),
+        "houses": ("farm_id", Farm),
+    }
+
     def _apply_company_filter(self, query, incluir_compartidos: bool = False):
         """Acota la consulta al inquilino del actor. `RQ-03` · `AC05`.
 
@@ -80,7 +97,9 @@ class MasterService:
                              las superficies declaradas en `_CONTROL_GLOBAL` — `OD-14.c`.
         SIN EMPRESA          cero filas, autoridad global incluida. `OD-14.d`: sin contexto
                              no se obtiene la unión de inquilinos.
-        CON EMPRESA          por `company_id`, o por `id` si el modelo **es** el inquilino.
+        CON EMPRESA          por `company_id`, por `id` si el modelo **es** el inquilino, o
+                             por su padre —planta o granja— si cuelga de él
+                             (`_INQUILINO_POR_PADRE`).
         CATÁLOGO COMPARTIDO  en lectura, y solo en los catálogos de
                              `_CATALOGOS_CON_COMPARTIDOS`, además de las filas propias salen
                              las de `company_id NULL` — `SPEC 020 §6` · `RR-32`.
@@ -119,6 +138,15 @@ class MasterService:
                     self.model.company_id.is_(None),
                 ))
             query = query.where(self.model.company_id == self.user_company_id)
+        elif self.model.__tablename__ in self._INQUILINO_POR_PADRE:
+            # `GA-UAT-BREEDER` · S2. La máquina es de la empresa de su planta y el galpón de
+            # la de su granja; el de otra empresa queda fuera de la consulta, así que el
+            # detalle por identificador acaba en 404 por la misma vía que cualquier otra
+            # fila ajena.
+            campo, padre = self._INQUILINO_POR_PADRE[self.model.__tablename__]
+            query = query.where(getattr(self.model, campo).in_(
+                select(padre.id).where(padre.company_id == self.user_company_id)
+            ))
         return query
 
     def _apply_business_unit_filter(self, query):

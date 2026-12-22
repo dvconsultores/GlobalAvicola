@@ -31,7 +31,7 @@ compañía a una entidad global sería tan defectuoso como no aplicarlo a una qu
 | `review_batches` · `consolidated_movements` · `reversals` | `TENANT_SCOPED` | obligatorio | eventos | heredan |
 | `sap_payloads` · `sap_references` · `sap_sync_jobs` | `TENANT_SCOPED` | obligatorio | — | frontera SAP por empresa |
 
-### `TENANT_SCOPED` por su padre (12)
+### `TENANT_SCOPED` por su padre (14)
 
 | Resource | Parent/FK | Ownership Rule |
 |---|---|---|
@@ -40,6 +40,7 @@ compañía a una entidad global sería tan defectuoso como no aplicarlo a una qu
 | `correction_logs` | `event_id` | hereda |
 | `lot_phases` · `opening_balances` | `lot_id` | heredan |
 | `egg_batches` · `chick_batches` | `source_lot_id`, `hatchery_lot_id` | **dos lotes distintos** (`RR-02`, `RR-04`) |
+| `incubators` · `hatchers` | `hatchery_id` | **no declaran `company_id`**: son de la empresa *a través de su planta*. Filtrado en `MasterService` por `_INQUILINO_POR_PADRE` (`GA-UAT-BREEDER` · S2) |
 
 ### `TENANT_SCOPED` con `company_id` anulable — catálogos compartibles (13)
 
@@ -55,9 +56,13 @@ defecto, no una protección.
 > raíz del inventario y la referencia que `R-42` explotó. La consulta de pertenencia lo
 > filtra siempre.
 
-### `GLOBAL` (6)
+### `GLOBAL` (4)
 
-`companies`, `breeds`, `hatchers`, `incubators`, `productive_phases`, `sap_responses`.
+`companies`, `breeds`, `productive_phases`, `sap_responses`.
+
+> `hatchers` e `incubators` figuraban aquí por error: no son globales, son de la empresa de
+> su planta (`hatchery_id`) y están en «`TENANT_SCOPED` por su padre». Se corrige con
+> `GA-UAT-BREEDER` · S2.
 
 Catálogos de dominio o de referencia sin dueño. **No se les añade filtro de compañía**: la
 raza *Ross 308* es la misma para todos.
@@ -203,10 +208,10 @@ que el universo vuelva a quedarse corto.
 | `genetic_weight_curve_points` | TENANT derivado | vía `curve_id`→`genetic_lines` | `GA-REM-037` |
 | `genetic_weight_curves` | TENANT derivado | vía `genetic_lines` | `AC12` · el sub-recurso hereda del padre |
 | `hatcheries` | TENANT | `hatcheries.company_id` | `AC05` · `MasterService` / servicio propio |
-| `hatchers` | TENANT derivado | vía `hatcheries` | `AC12` · el sub-recurso hereda del padre |
+| `hatchers` | TENANT derivado | vía `hatcheries` | `AC12` · filtrado en `MasterService` por `_INQUILINO_POR_PADRE` (`GA-UAT-BREEDER` · S2) |
 | `hatchery_params` | TENANT derivado | vía `hatcheries`, `hatchers` | `AC12` · el sub-recurso hereda del padre |
 | `houses` | TENANT derivado | vía `farms` | `AC12` · el sub-recurso hereda del padre |
-| `incubators` | TENANT derivado | vía `hatcheries` | `AC12` · el sub-recurso hereda del padre |
+| `incubators` | TENANT derivado | vía `hatcheries` | `AC12` · filtrado en `MasterService` por `_INQUILINO_POR_PADRE` (`GA-UAT-BREEDER` · S2) |
 | `inspection_details` | TENANT derivado | vía `houses`, `operational_events` | `AC12` · el sub-recurso hereda del padre |
 | `lot_phases` | TENANT derivado | vía `lots`, `productive_phases` | `AC12` · el sub-recurso hereda del padre |
 | `lots` | TENANT | `lots.company_id` | `AC05` · `MasterService` / servicio propio |

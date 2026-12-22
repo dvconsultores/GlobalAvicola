@@ -174,6 +174,33 @@ async def get_incubators_by_hatchery(
     return [schemas.IncubatorRead.model_validate(i) for i in result.scalars().all()]
 
 
+@router.get("/hatcheries/{hatchery_id}/hatchers", response_model=list[schemas.HatcherRead])
+async def get_hatchers_by_hatchery(
+    hatchery_id: int,
+    db: AsyncSession = Depends(get_db),
+    current_user: dict = Depends(require_permission("masters", "read")),
+):
+    """Nacedoras de una planta. Valida que la planta sea de la empresa del actor.
+
+    Hermano de `get_incubators_by_hatchery`: misma estructura, mismo permiso y misma
+    validación de planta. La planta ajena es inexistente, no «prohibida».
+    """
+    company_id = current_user.get("company_id")
+    # `GA-REM-002-C` / `R-139` · `OD-14.c`: ídem `get_incubators_by_hatchery`, con la planta.
+    if company_id is None:
+        raise HTTPException(status_code=404, detail="Nacedora no encontrada")
+    hatchery_check = await db.execute(
+        select(models.Hatchery).where(models.Hatchery.id == hatchery_id, models.Hatchery.company_id == company_id)
+    )
+    if not hatchery_check.scalar_one_or_none():
+        # Mismo texto que el endpoint de incubadoras para no divergir en el contrato de 404.
+        raise HTTPException(status_code=404, detail="Incubadora no encontrada")
+    result = await db.execute(
+        select(models.Hatcher).where(models.Hatcher.hatchery_id == hatchery_id)
+    )
+    return [schemas.HatcherRead.model_validate(h) for h in result.scalars().all()]
+
+
 # ============================================================
 # Curvas estándar de peso · `GA-REM-037` / `OD-06`
 # ============================================================
