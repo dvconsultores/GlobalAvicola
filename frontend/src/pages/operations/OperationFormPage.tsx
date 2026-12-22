@@ -9,6 +9,7 @@ import api from '../../services/api'
 import { useToast, getErrorMessage } from '../../components/Toast'
 import { serializarAlmacenamientoDeHuevos, serializarMovimientosDeAves, serializarMovimientosDeAlimento, serializarParamsDeIncubadora, identificadorDeOrdenSap, resolverUbicacionDelEvento, resolverStageDelAsistente, limpiarVacios, anclarCampoEnPrimeraFila, validarReglasDeNacimiento, validarObligatoriosDeOperacion } from './operationPayload'
 import { hoyISO } from '../../utils/dates'
+import { maquinasDeLaPlanta, maquinaCompatible } from './hatcheryMachines'
 import SearchSelect from '../../components/ui/SearchSelect'
 import { EVENT_ICONS } from '../../components/Icon'
 import {
@@ -265,6 +266,19 @@ export default function OperationFormPage() {
  const [incubators, setIncubators] = useState<any[]>([])
  const [hatchers, setHatchers] = useState<any[]>([])
  const [hatcheries, setHatcheries] = useState<any[]>([])
+
+ // `HAT-S2-05`: el catálogo de máquinas llega acotado por empresa; el selector debe mostrar
+ // solo las máquinas de la planta elegida. Sin planta elegida no hay criterio: se listan todas.
+ const incubadorasVisibles = maquinasDeLaPlanta(incubators, selectedHatcheryId)
+ const nacedorasVisibles = maquinasDeLaPlanta(hatchers, selectedHatcheryId)
+ // `HAT-S2-05`: sin planta elegida el desplegable mezcla máquinas de varias plantas, así que
+ // la etiqueta añade el nombre de la planta de la máquina para poder distinguirlas.
+ const etiquetaDeMaquina = (x: any) => {
+ const base = `${x.name}${x.code ? ` (${x.code})` : ''}`
+ if (selectedHatcheryId !== null && selectedHatcheryId !== undefined) return base
+ const planta = hatcheries.find((h: any) => Number(h.id) === Number(x.hatchery_id))
+ return planta ? `${base} · ${planta.name}` : base
+ }
 
  const toast = useToast()
 
@@ -1617,20 +1631,20 @@ export default function OperationFormPage() {
  <SearchSelect
  value={watch(`hatchery_params.${i}.hatcher_id` as any) ?? ''}
  onChange={(v) => setValue(`hatchery_params.${i}.hatcher_id` as any, v ? Number(v) : undefined)}
- items={hatchers}
+ items={nacedorasVisibles}
  placeholder={t('operations.selectHatcher', 'Seleccionar nacedora...')}
 
- renderLabel={(x: any) => `${x.name}${x.code ? ` (${x.code})` : ''}`}
+ renderLabel={etiquetaDeMaquina}
  />
  )
  : (
  <SearchSelect
  value={watch(`hatchery_params.${i}.incubator_id` as any) ?? ''}
  onChange={(v) => setValue(`hatchery_params.${i}.incubator_id` as any, v ? Number(v) : undefined)}
- items={incubators}
+ items={incubadorasVisibles}
  placeholder={t('operations.selectIncubator', 'Seleccionar incubadora...')}
 
- renderLabel={(x: any) => `${x.name}${x.code ? ` (${x.code})` : ''}`}
+ renderLabel={etiquetaDeMaquina}
  />
  )
  }
@@ -1686,10 +1700,10 @@ export default function OperationFormPage() {
  <SearchSelect
  value={watch('hatchery_params.0.incubator_id' as any) ?? ''}
  onChange={(v) => setValue('hatchery_params.0.incubator_id' as any, v ? Number(v) : undefined)}
- items={incubators}
+ items={incubadorasVisibles}
  placeholder={t('operations.selectIncubator', 'Seleccionar incubadora...')}
 
- renderLabel={(x: any) => `${x.name}${x.code ? ` (${x.code})` : ''}`}
+ renderLabel={etiquetaDeMaquina}
  />
  </div>
  <div>
@@ -1754,10 +1768,10 @@ export default function OperationFormPage() {
  <SearchSelect
  value={watch('hatchery_params.0.hatcher_id' as any) ?? ''}
  onChange={(v) => setValue('hatchery_params.0.hatcher_id' as any, v ? Number(v) : undefined)}
- items={hatchers}
+ items={nacedorasVisibles}
  placeholder={t('operations.selectHatcher', 'Seleccionar nacedora...')}
 
- renderLabel={(x: any) => `${x.name}${x.code ? ` (${x.code})` : ''}`}
+ renderLabel={etiquetaDeMaquina}
  />
  </div>
  <div>
@@ -2258,6 +2272,20 @@ default: return (
  const id = v ? Number(v) : null
  setSelectedHatcheryId(id)
  setValue('lot_id', undefined as any)
+ // `HAT-S2-05`: al cambiar de planta, las máquinas de otra planta dejan de ser válidas
+ // en las filas de `hatchery_params`; se limpian para no enviar una máquina incoherente.
+ // Sin planta elegida (`id` nulo) `maquinaCompatible` devuelve `true`: no se limpia nada.
+ const filasMaquina = watch('hatchery_params' as any) || []
+ filasMaquina.forEach((fila: any, i: number) => {
+ const incubadora = fila?.incubator_id
+ if (!maquinaCompatible(incubadora, incubators, id)) {
+ setValue(`hatchery_params.${i}.incubator_id` as any, undefined)
+ }
+ const nacedora = fila?.hatcher_id
+ if (!maquinaCompatible(nacedora, hatchers, id)) {
+ setValue(`hatchery_params.${i}.hatcher_id` as any, undefined)
+ }
+ })
  }}
  items={hatcheries}
  placeholder={t('operations.selectHatchery', 'Seleccionar incubadora...')}

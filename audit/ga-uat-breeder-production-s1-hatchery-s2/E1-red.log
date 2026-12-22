@@ -1,0 +1,33 @@
+
+ RUN  v4.1.11 /home/maria/Proyectos/GlobalAvicola/frontend
+
+ ❯ src/pages/operations/__tests__/uatBP.hatcheryMachines.test.tsx (0 test)
+
+⎯⎯⎯⎯⎯⎯ Failed Suites 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  src/pages/operations/__tests__/uatBP.hatcheryMachines.test.tsx [ src/pages/operations/__tests__/uatBP.hatcheryMachines.test.tsx ]
+Error: Failed to resolve import "../hatcheryMachines" from "src/pages/operations/__tests__/uatBP.hatcheryMachines.test.tsx". Does the file exist?
+  Plugin: vite:import-analysis
+  File: /home/maria/Proyectos/GlobalAvicola/frontend/src/pages/operations/__tests__/uatBP.hatcheryMachines.test.tsx:30:0
+  12 |  const __vi_import_3__ = await import("../OperationFormPage");
+  13 |  const __vi_import_4__ = await import("../../../components/Toast");
+  14 |  const __vi_import_5__ = await import("../hatcheryMachines");
+     |                                       ^
+  15 |  /**
+  16 |  * `HAT-S2-05` — el selector de máquina (incubadora/nacedora) de las operaciones de
+ ❯ TransformPluginContext._formatLog node_modules/vite/dist/node/chunks/node.js:8393:39
+ ❯ TransformPluginContext.error node_modules/vite/dist/node/chunks/node.js:8390:14
+ ❯ normalizeUrl node_modules/vite/dist/node/chunks/node.js:26058:18
+ ❯ node_modules/vite/dist/node/chunks/node.js:26128:30
+ ❯ TransformPluginContext.transform node_modules/vite/dist/node/chunks/node.js:26094:4
+ ❯ EnvironmentPluginContainer.transform node_modules/vite/dist/node/chunks/node.js:8172:14
+ ❯ loadAndTransform node_modules/vite/dist/node/chunks/node.js:19634:26
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  no tests
+   Start at  21:20:51
+   Duration  2.14s (transform 25ms, setup 111ms, import 0ms, tests 0ms, environment 1.47s)
+
