@@ -1,0 +1,9 @@
+
+ RUN  v4.1.11 /home/maria/Proyectos/GlobalAvicola/frontend
+
+
+ Test Files  1 passed (1)
+      Tests  9 passed (9)
+   Start at  21:14:34
+   Duration  5.71s (transform 1.13s, setup 245ms, import 1.98s, tests 1.08s, environment 1.84s)
+

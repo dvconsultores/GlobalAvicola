@@ -217,6 +217,25 @@ export function validarObligatoriosDeOperacion(
     && (datos?.feed_movements || []).some((fila: any) => numeroDeclarado(fila?.quantity_kg) > 0 && !idDeclarado(fila?.feed_type_id))) {
     return 'operations.feedTypeRequired'
   }
+  // `RP-S1-05B`: el peso promedio (`avg_weight`) no admite negativos ni valores no finitos; el
+  // servidor ya lo rechaza y el asistente lo impide antes de enviar. Va al final para no alterar
+  // el mensaje ni la prioridad de las reglas anteriores. Vacío (`NaN`/ausente) = peso desconocido
+  // (válido) y `0` = peso conocido (válido).
+  const pesoInvalido = (filas?: any[] | null): string | null => {
+    for (const fila of filas || []) {
+      const peso = fila?.avg_weight
+      if (typeof peso === 'number' && !Number.isFinite(peso)) {
+        // `NaN` (`valueAsNumber` sin valor escrito) = peso desconocido; `Infinity` = valor inválido.
+        if (Number.isNaN(peso)) continue
+        return 'operations.weightNotANumber'
+      }
+      if (vacio(peso)) continue // peso desconocido: no es un error de peso
+      if (Number(peso) < 0) return 'operations.weightNonNegative'
+    }
+    return null
+  }
+  const errorDePeso = pesoInvalido(datos?.bird_movements) ?? pesoInvalido(datos?.egg_movements)
+  if (errorDePeso) return errorDePeso
   return null
 }
 

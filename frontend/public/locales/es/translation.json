@@ -1057,6 +1057,8 @@
     "quantityRequired": "Registre una cantidad mayor a cero.",
     "waterLitersRequired": "Registre los litros de agua (mayor a cero).",
     "weightRequired": "Registre el peso promedio de al menos un sexo (mayor a cero).",
+    "weightNonNegative": "El peso promedio no puede ser negativo.",
+    "weightNotANumber": "El peso promedio debe ser un número.",
     "vaccineRequired": "Seleccione la vacuna aplicada.",
     "medicationRequired": "Seleccione el medicamento aplicado.",
     "feedRequired": "Registre la cantidad de alimento (kg) mayor a cero.",

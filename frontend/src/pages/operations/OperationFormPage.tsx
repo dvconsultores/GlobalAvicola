@@ -679,7 +679,7 @@ export default function OperationFormPage() {
  <input type="number" inputMode="decimal" min="0" {...register(`bird_movements.${idx}.quantity`, { valueAsNumber: true })}
  className={ic} />
  {showWeight && (
- <input type="number" inputMode="decimal" step="1" {...register(`bird_movements.${idx}.avg_weight`, { valueAsNumber: true })}
+ <input type="number" inputMode="decimal" step="1" min="0" {...register(`bird_movements.${idx}.avg_weight`, { valueAsNumber: true })}
  className={ic} />
  )}
  </div>

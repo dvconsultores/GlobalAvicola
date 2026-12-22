@@ -1057,6 +1057,8 @@
     "quantityRequired": "Enter a quantity greater than zero.",
     "waterLitersRequired": "Enter the liters of water (greater than zero).",
     "weightRequired": "Enter the average weight of at least one sex (greater than zero).",
+    "weightNonNegative": "Average weight cannot be negative.",
+    "weightNotANumber": "Average weight must be a number.",
     "vaccineRequired": "Select the vaccine applied.",
     "medicationRequired": "Select the medication applied.",
     "feedRequired": "Enter the amount of feed (kg) greater than zero.",

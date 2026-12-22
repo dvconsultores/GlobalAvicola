@@ -1,0 +1,113 @@
+
+ RUN  v4.1.11 /home/maria/Proyectos/GlobalAvicola/frontend
+
+ ❯ src/pages/operations/__tests__/uatBP.weightNonNegative.test.tsx (9 tests | 5 failed) 1527ms
+     × AC-BP-05B-01 · salida de aves con peso -999 en la fila de machos ⇒ error de peso 36ms
+     × AC-BP-05B-02 · salida de aves con peso -0.01 en la fila de hembras ⇒ error de peso 7ms
+     × AC-BP-05B-06 · recolección de huevos con peso promedio -1 ⇒ error de peso 5ms
+     × AC-BP-05B-07 · peso no finito (`Infinity`) ⇒ error de número 5ms
+     × AC-BP-05B-08 · «Peso prom. (g)» de Machos en la salida de aves declara min="0" 1463ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 5 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  src/pages/operations/__tests__/uatBP.weightNonNegative.test.tsx > RP-S1-05B · peso promedio no negativo (regla pura) > AC-BP-05B-01 · salida de aves con peso -999 en la fila de machos ⇒ error de peso
+AssertionError: expected null to be 'operations.weightNonNegative' // Object.is equality
+
+- Expected:
+"operations.weightNonNegative"
+
++ Received:
+null
+
+ ❯ src/pages/operations/__tests__/uatBP.weightNonNegative.test.tsx:82:9
+     80|         { sex: 'female', quantity: 100 },
+     81|       ],
+     82|     })).toBe(NEGATIVO)
+       |         ^
+     83|   })
+     84|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/5]⎯
+
+ FAIL  src/pages/operations/__tests__/uatBP.weightNonNegative.test.tsx > RP-S1-05B · peso promedio no negativo (regla pura) > AC-BP-05B-02 · salida de aves con peso -0.01 en la fila de hembras ⇒ error de peso
+AssertionError: expected null to be 'operations.weightNonNegative' // Object.is equality
+
+- Expected:
+"operations.weightNonNegative"
+
++ Received:
+null
+
+ ❯ src/pages/operations/__tests__/uatBP.weightNonNegative.test.tsx:92:9
+     90|         { sex: 'female', quantity: 100, avg_weight: -0.01 },
+     91|       ],
+     92|     })).toBe(NEGATIVO)
+       |         ^
+     93|   })
+     94|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/5]⎯
+
+ FAIL  src/pages/operations/__tests__/uatBP.weightNonNegative.test.tsx > RP-S1-05B · peso promedio no negativo (regla pura) > AC-BP-05B-06 · recolección de huevos con peso promedio -1 ⇒ error de peso
+AssertionError: expected null to be 'operations.weightNonNegative' // Object.is equality
+
+- Expected:
+"operations.weightNonNegative"
+
++ Received:
+null
+
+ ❯ src/pages/operations/__tests__/uatBP.weightNonNegative.test.tsx:124:9
+    122|       event_type: 'egg_collection',
+    123|       egg_movements: [{ egg_type: 'fertile', quantity: 10, avg_weight:…
+    124|     })).toBe(NEGATIVO)
+       |         ^
+    125|   })
+    126|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/5]⎯
+
+ FAIL  src/pages/operations/__tests__/uatBP.weightNonNegative.test.tsx > RP-S1-05B · peso promedio no negativo (regla pura) > AC-BP-05B-07 · peso no finito (`Infinity`) ⇒ error de número
+AssertionError: expected null to be 'operations.weightNotANumber' // Object.is equality
+
+- Expected:
+"operations.weightNotANumber"
+
++ Received:
+null
+
+ ❯ src/pages/operations/__tests__/uatBP.weightNonNegative.test.tsx:131:9
+    129|       event_type: 'bird_exit',
+    130|       bird_movements: [{ sex: 'male', quantity: 100, avg_weight: Numbe…
+    131|     })).toBe(NO_NUMERO)
+       |         ^
+    132|   })
+    133|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/5]⎯
+
+ FAIL  src/pages/operations/__tests__/uatBP.weightNonNegative.test.tsx > RP-S1-05B · el control de peso promedio no admite negativos > AC-BP-05B-08 · «Peso prom. (g)» de Machos en la salida de aves declara min="0"
+AssertionError: expected null to be '0' // Object.is equality
+
+- Expected:
+"0"
+
++ Received:
+null
+
+ ❯ src/pages/operations/__tests__/uatBP.weightNonNegative.test.tsx:154:40
+    152|     const macho = document.querySelector('input[name="bird_movements.0…
+    153|     expect(macho, 'campo bird_movements.0.avg_weight de Machos').toBeT…
+    154|     expect(macho!.getAttribute('min')).toBe('0')
+       |                                        ^
+    155|     const hembra = document.querySelector('input[name="bird_movements.…
+    156|     expect(hembra, 'campo bird_movements.1.avg_weight de Hembras').toB…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/5]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  5 failed | 4 passed (9)
+   Start at  21:12:20
+   Duration  7.12s (transform 850ms, setup 220ms, import 1.76s, tests 1.53s, environment 3.00s)
+

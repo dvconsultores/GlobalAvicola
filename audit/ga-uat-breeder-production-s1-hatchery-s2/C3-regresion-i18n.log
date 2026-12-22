@@ -1,0 +1,12 @@
+
+ RUN  v4.1.11 /home/maria/Proyectos/GlobalAvicola/frontend
+
+Not implemented: navigation to another Document
+Not implemented: navigation to another Document
+Not implemented: navigation to another Document
+
+ Test Files  19 passed (19)
+      Tests  168 passed (168)
+   Start at  21:17:07
+   Duration  42.37s (transform 5.43s, setup 3.48s, import 17.73s, tests 34.48s, environment 56.26s)
+
