@@ -1,0 +1,299 @@
+# T2 · Sensibilidad / mutación de la suite de certificación 04
+
+- Repo: `/home/maria/Proyectos/GlobalAvicola` (rama `develop`)
+- `IMPLEMENTATION_SHA = fc65d1fd74ad2a0810a33478c148541b7ddd52de` (HEAD)
+- Suite objetivo: `backend/tests/test_tenancy_masters_certification_04.py` (30 tests)
+- Comando por mutación: `bash backend/scripts/run_tests.sh tests/test_tenancy_masters_certification_04.py 2>&1 | tail -40`
+- Restauración por mutación: `git restore --source=fc65d1fd74ad2a0810a33478c148541b7ddd52de -- <archivo>` + `git diff --quiet -- <archivo>`
+- Criterio: KILLED si falla ≥1 test · SURVIVED si todo pasa
+
+## Línea base (sin mutación)
+
+```
+tests/test_tenancy_masters_certification_04.py ......................... [ 83%]
+.....                                                                    [100%]
+======================== 30 passed, 1 warning in 34.51s ========================
+```
+
+## Tabla de mutaciones — 8/8 KILLED
+
+| id | archivo | cambio aplicado | tests que fallaron | veredicto | restauración rc |
+|----|---------|-----------------|--------------------|-----------|-----------------|
+| M01 | `backend/app/masters/service.py` | quita `"incubators"` de `_INQUILINO_POR_PADRE` (−1 línea) | 6: `listado_de_cada_empresa_solo_trae_lo_suyo[incubators]`, `el_total_y_las_paginas_ignoran_las_filas_ajenas[incubators]`, `detalle_de_la_fila_ajena_da_404_en_ambos_sentidos[incubators]`, `superadmin_situado_en_a_ve_solo_a[incubators]`, `superadmin_situado_en_b_ve_solo_b[incubators]`, `usuario_normal_no_cambia_de_empresa_con_el_claim[incubators]` | KILLED | 0 (`diff --quiet` rc=0) |
+| M02 | `backend/app/masters/service.py` | quita `"hatchers"` de `_INQUILINO_POR_PADRE` (−1 línea) | 6: las mismas seis, parametrizadas con `[hatchers]` | KILLED | 0 (`diff --quiet` rc=0) |
+| M03 | `backend/app/masters/service.py` | quita `"houses"` de `_INQUILINO_POR_PADRE` (−1 línea) | 6: las mismas seis, parametrizadas con `[houses]` | KILLED | 0 (`diff --quiet` rc=0) |
+| M04 | `backend/app/masters/service.py` | en `_apply_company_filter`, `user_company_id is None` → `return query` (fail-open) en vez de `return query.where(sa_false())` | 3: `superadmin_sin_contexto_ve_cero_filas[incubators]`, `[hatchers]`, `[houses]` | KILLED | 0 (`diff --quiet` rc=0) |
+| M05 | `backend/app/masters/service.py` | en `create`, elimina `await self._verificar_padres(item_data)` (−2 líneas) | 3: `post_bajo_padre_ajeno_se_rechaza_y_no_deja_fila[incubators]`, `[hatchers]`, `[houses]` | KILLED | 0 (`diff --quiet` rc=0) |
+| M06 | `backend/app/masters/service.py` | en `get_all`, el total se cuenta sobre el modelo sin filtro: `count_query = select(func.count()).select_from(self.model)` (en vez de `…select_from(query.subquery())`) | 6: `la_busqueda_no_encuentra_la_fila_ajena[×3]`, `el_total_y_las_paginas_ignoran_las_filas_ajenas[×3]` (ambos leen `X-Total-Count`) | KILLED | 0 (`diff --quiet` rc=0) |
+| M07 | `backend/app/tenancy.py` | en `verificar_catalogos_del_evento`, quita `"hatcher_id"` de `derivados` (la nacedora deja de verificarse contra su planta) | 1: `test_cert04_operacion_con_nacedora_de_otra_empresa_da_br07` | KILLED | 0 (`diff --quiet` rc=0) |
+| M08 | `backend/app/tenancy.py` | en `resolver_empresa_efectiva`, la rama `if not puede_cambiar:` devuelve `int(reclamada)` — un no superadmin obedece el claim `company_id` del token | 3: `usuario_normal_no_cambia_de_empresa_con_el_claim[incubators]`, `[hatchers]`, `[houses]` | KILLED | 0 (`diff --quiet` rc=0) |
+
+Ninguna mutación sobrevivió. No se tocó ningún test.
+
+## `git diff --stat` y `tail -40` de cada corrida
+
+### M01 — `service.py`, sin `"incubators"` en `_INQUILINO_POR_PADRE`
+
+```
+ backend/app/masters/service.py | 1 -
+ 1 file changed, 1 deletion(-)
+```
+
+```diff
+     _INQUILINO_POR_PADRE = {
+-        "incubators": ("hatchery_id", Hatchery),
+         "hatchers": ("hatchery_id", Hatchery),
+         "houses": ("farm_id", Farm),
+     }
+```
+
+```
+tests/test_tenancy_masters_certification_04.py:517: AssertionError
+        assert esc[id_b] not in ids, "fuga: el claim de B movió de empresa al usuario de A"
+>       AssertionError: fuga: el claim de B movió de empresa al usuario de A
+E       assert 74 not in {73, 74}
+=========================== short test summary info ============================
+FAILED tests/test_tenancy_masters_certification_04.py::test_cert04_listado_de_cada_empresa_solo_trae_lo_suyo[incubators]
+FAILED tests/test_tenancy_masters_certification_04.py::test_cert04_el_total_y_las_paginas_ignoran_las_filas_ajenas[incubators]
+FAILED tests/test_tenancy_masters_certification_04.py::test_cert04_detalle_de_la_fila_ajena_da_404_en_ambos_sentidos[incubators]
+FAILED tests/test_tenancy_masters_certification_04.py::test_cert04_superadmin_situado_en_a_ve_solo_a[incubators]
+FAILED tests/test_tenancy_masters_certification_04.py::test_cert04_superadmin_situado_en_b_ve_solo_b[incubators]
+FAILED tests/test_tenancy_masters_certification_04.py::test_cert04_usuario_normal_no_cambia_de_empresa_con_el_claim[incubators]
+=================== 6 failed, 24 passed, 1 warning in 36.62s ===================
+```
+
+Restauración: `restore_rc=0` · `git diff --quiet -- backend/app/masters/service.py` → `rc=0`
+
+### M02 — `service.py`, sin `"hatchers"` en `_INQUILINO_POR_PADRE`
+
+```
+ backend/app/masters/service.py | 1 -
+ 1 file changed, 1 deletion(-)
+```
+
+```
+tests/test_tenancy_masters_certification_04.py:517: AssertionError
+>       AssertionError: fuga: el claim de B movió de empresa al usuario de A
+E       assert 76 not in {75, 76}
+=========================== short test summary info ============================
+FAILED tests/test_tenancy_masters_certification_04.py::test_cert04_listado_de_cada_empresa_solo_trae_lo_suyo[hatchers]
+FAILED tests/test_tenancy_masters_certification_04.py::test_cert04_el_total_y_las_paginas_ignoran_las_filas_ajenas[hatchers]
+FAILED tests/test_tenancy_masters_certification_04.py::test_cert04_detalle_de_la_fila_ajena_da_404_en_ambos_sentidos[hatchers]
+FAILED tests/test_tenancy_masters_certification_04.py::test_cert04_superadmin_situado_en_a_ve_solo_a[hatchers]
+FAILED tests/test_tenancy_masters_certification_04.py::test_cert04_superadmin_situado_en_b_ve_solo_b[hatchers]
+FAILED tests/test_tenancy_masters_certification_04.py::test_cert04_usuario_normal_no_cambia_de_empresa_con_el_claim[hatchers]
+=================== 6 failed, 24 passed, 1 warning in 36.86s ===================
+```
+
+Restauración: `restore_rc=0` · `git diff --quiet -- backend/app/masters/service.py` → `rc=0`
+
+### M03 — `service.py`, sin `"houses"` en `_INQUILINO_POR_PADRE`
+
+```
+ backend/app/masters/service.py | 1 -
+ 1 file changed, 1 deletion(-)
+```
+
+```
+tests/test_tenancy_masters_certification_04.py:517: AssertionError
+>       AssertionError: fuga: el claim de B movió de empresa al usuario de A
+E       assert 80 not in {1, 2, 79, 80}
+=========================== short test summary info ============================
+FAILED tests/test_tenancy_masters_certification_04.py::test_cert04_listado_de_cada_empresa_solo_trae_lo_suyo[houses]
+FAILED tests/test_tenancy_masters_certification_04.py::test_cert04_el_total_y_las_paginas_ignoran_las_filas_ajenas[houses]
+FAILED tests/test_tenancy_masters_certification_04.py::test_cert04_detalle_de_la_fila_ajena_da_404_en_ambos_sentidos[houses]
+FAILED tests/test_tenancy_masters_certification_04.py::test_cert04_superadmin_situado_en_a_ve_solo_a[houses]
+FAILED tests/test_tenancy_masters_certification_04.py::test_cert04_superadmin_situado_en_b_ve_solo_b[houses]
+FAILED tests/test_tenancy_masters_certification_04.py::test_cert04_usuario_normal_no_cambia_de_empresa_con_el_claim[houses]
+=================== 6 failed, 24 passed, 1 warning in 37.25s ===================
+```
+
+Restauración: `restore_rc=0` · `git diff --quiet -- backend/app/masters/service.py` → `rc=0`
+
+### M04 — `service.py`, `_apply_company_filter` fail-open sin empresa
+
+```
+ backend/app/masters/service.py | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+```
+
+```diff
+         if self.user_company_id is None:
+-            return query.where(sa_false())
++            return query
+```
+
+```
+        assert r.json() == [], f"la autoridad global sin contexto recibió filas: {r.text[:200]}"
+E       AssertionError: la autoridad global sin contexto recibió filas: [{"hatchery_id":27,"name":"CERT4-NAC-A-1c47",...
+E        +  where 201 = ...   (extracto) — la respuesta trae filas de ambas empresas
+=========================== short test summary info ============================
+FAILED tests/test_tenancy_masters_certification_04.py::test_cert04_superadmin_sin_contexto_ve_cero_filas[incubators]
+FAILED tests/test_tenancy_masters_certification_04.py::test_cert04_superadmin_sin_contexto_ve_cero_filas[hatchers]
+FAILED tests/test_tenancy_masters_certification_04.py::test_cert04_superadmin_sin_contexto_ve_cero_filas[houses]
+=================== 3 failed, 27 passed, 1 warning in 37.18s ===================
+```
+
+Restauración: `restore_rc=0` · `git diff --quiet -- backend/app/masters/service.py` → `rc=0`
+
+### M05 — `service.py`, `create` sin `_verificar_padres`
+
+```
+ backend/app/masters/service.py | 2 --
+ 1 file changed, 2 deletions(-)
+```
+
+```diff
+-        await self._verificar_padres(item_data)
+-
+         item = self.model(**item_data)
+```
+
+```
+>       assert r.status_code >= 400, (
+            f"se creó un {recurso} bajo el padre de otra empresa: {r.status_code} {r.text[:200]}")
+E       AssertionError: se creó un hatchers bajo el padre de otra empresa: 201 {"hatchery_id":52,"name":"CERT4-BAJO-PADRE-AJENO-2195",...}
+E       assert 201 >= 400
+=========================== short test summary info ============================
+FAILED tests/test_tenancy_masters_certification_04.py::test_cert04_post_bajo_padre_ajeno_se_rechaza_y_no_deja_fila[incubators]
+FAILED tests/test_tenancy_masters_certification_04.py::test_cert04_post_bajo_padre_ajeno_se_rechaza_y_no_deja_fila[hatchers]
+FAILED tests/test_tenancy_masters_certification_04.py::test_cert04_post_bajo_padre_ajeno_se_rechaza_y_no_deja_fila[houses]
+=================== 3 failed, 27 passed, 1 warning in 37.98s ===================
+```
+
+Restauración: `restore_rc=0` · `git diff --quiet -- backend/app/masters/service.py` → `rc=0`
+
+### M06 — `service.py`, total sin filtro de empresa
+
+```
+ backend/app/masters/service.py | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+```
+
+```diff
+         # Count total
+-        count_query = select(func.count()).select_from(query.subquery())
++        count_query = select(func.count()).select_from(self.model)
+```
+
+```
+>       assert int(total) == 2, f"el recuento delata filas ajenas: {total}"
+E       AssertionError: el recuento delata filas ajenas: 34
+E       assert 34 == 2
+=========================== short test summary info ============================
+FAILED tests/test_tenancy_masters_certification_04.py::test_cert04_la_busqueda_no_encuentra_la_fila_ajena[incubators]
+FAILED tests/test_tenancy_masters_certification_04.py::test_cert04_la_busqueda_no_encuentra_la_fila_ajena[hatchers]
+FAILED tests/test_tenancy_masters_certification_04.py::test_cert04_la_busqueda_no_encuentra_la_fila_ajena[houses]
+FAILED tests/test_tenancy_masters_certification_04.py::test_cert04_el_total_y_las_paginas_ignoran_las_filas_ajenas[incubators]
+FAILED tests/test_tenancy_masters_certification_04.py::test_cert04_el_total_y_las_paginas_ignoran_las_filas_ajenas[hatchers]
+FAILED tests/test_tenancy_masters_certification_04.py::test_cert04_el_total_y_las_paginas_ignoran_las_filas_ajenas[houses]
+=================== 6 failed, 24 passed, 1 warning in 36.56s ===================
+```
+
+Restauración: `restore_rc=0` · `git diff --quiet -- backend/app/masters/service.py` → `rc=0`
+
+### M07 — `tenancy.py`, `hatcher_id` fuera de `derivados`
+
+```
+ backend/app/tenancy.py | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+```
+
+```diff
+-    derivados = {"incubator_id": (Incubator, "Incubadora"), "hatcher_id": (Hatcher, "Nacedora")}
++    derivados = {"incubator_id": (Incubator, "Incubadora")}
+```
+
+```
+>       assert _es_br(r, "BR-07"), ("nacedora de la empresa B", r.status_code, r.text[:300])
+E       AssertionError: ('nacedora de la empresa B', 400, '{"detail":"Carga de incubadora (10) excede los huevos disponibles en incubadora (0). Registre primero la recepción de huevos.","rule":"BR-03"}')
+E       assert False
+=========================== short test summary info ============================
+FAILED tests/test_tenancy_masters_certification_04.py::test_cert04_operacion_con_nacedora_de_otra_empresa_da_br07
+=================== 1 failed, 29 passed, 1 warning in 36.08s ===================
+```
+
+Nota: con la verificación desactivada la petición deja de rechazarse por `BR-07` (nacedora
+ajena) y sigue el flujo hasta chocar con `BR-03`; el test lo detecta porque exige `BR-07`.
+Restauración: `restore_rc=0` · `git diff --quiet -- backend/app/tenancy.py` → `rc=0`
+
+### M08 — `tenancy.py`, el no superadmin obedece el claim `company_id`
+
+```
+ backend/app/tenancy.py | 5 ++++-
+ 1 file changed, 4 insertions(+), 1 deletion(-)
+```
+
+```diff
+     if not puede_cambiar:
+         # `R-48`: la reclamación se descarta y manda la base. ...
+-        return persistida
++        try:
++            return int(reclamada)
++        except (TypeError, ValueError):
++            return persistida
+```
+
+```
+>       assert esc[id_a] in ids, "el claim no puede sacar al usuario de su empresa"
+E       AssertionError: el claim no puede sacar al usuario de su empresa
+E       assert 75 in {76}
+=========================== short test summary info ============================
+FAILED tests/test_tenancy_masters_certification_04.py::test_cert04_usuario_normal_no_cambia_de_empresa_con_el_claim[incubators]
+FAILED tests/test_tenancy_masters_certification_04.py::test_cert04_usuario_normal_no_cambia_de_empresa_con_el_claim[hatchers]
+FAILED tests/test_tenancy_masters_certification_04.py::test_cert04_usuario_normal_no_cambia_de_empresa_con_el_claim[houses]
+=================== 3 failed, 27 passed, 1 warning in 35.86s ===================
+```
+
+Restauración: `restore_rc=0` · `git diff --quiet -- backend/app/tenancy.py` → `rc=0`
+
+## Árbol de producto al terminar las 8 mutaciones
+
+```
+$ git diff --quiet fc65d1fd74ad2a0810a33478c148541b7ddd52de -- backend frontend e2e
+rc=0
+$ git status --short
+?? "Imagen de Procesos Documentado/PESADAS/Abuelas/.~lock.Formato Especificaciones Control de Producci\303\263n - Borrador.xlsx#"
+?? audit/ga-cutover-hatchery-v4/postdeploy/
+?? audit/ga-hatchery-v4-o15/postdeploy/
+?? audit/ga-hatchery-v4-od01/postdeploy/
+?? audit/ga-main-develop-uat-convergence/postdeploy/
+?? audit/ga-uat-breeder-cria-s2-2026-11-24/postdeploy/
+```
+
+Solo ficheros sin seguimiento preexistentes (ajenos a esta tarea). Ninguna mutación quedó
+aplicada; no se ejecutó `git add`, `git commit`, ni cambios de rama.
+
+## Resumen
+
+- Mutaciones aplicadas: 8 · KILLED: 8 · SURVIVED: 0
+- Restauraciones verificadas (`git diff --quiet` rc=0): 8/8
+- Sensibilidad de `test_tenancy_masters_certification_04.py`: 30/30 en verde en HEAD y rojo en
+  las ocho rupturas; los tres recursos derivados (`incubators`, `hatchers`, `houses`) están
+  cubiertos de forma simétrica, y las garantías de SuperAdmin sin contexto (`OD-14.d`), `R-48`,
+  `R-59`, `X-Total-Count`, `BR-07` y la búsqueda tienen al menos una mutación que las mata.
+
+## T3 · Regresión posterior dirigida (árbol restaurado)
+
+```
+$ bash backend/scripts/run_tests.sh \
+    tests/test_tenancy_masters_certification_04.py \
+    tests/test_uat_breeder_hatchery_s2_masters_tenancy.py \
+    tests/test_uat_breeder_hatchery_s2_houses_tenancy.py \
+    tests/test_master_tenant_isolation.py \
+    tests/test_master_reference_tenancy.py \
+    tests/security/test_multitenant_isolation.py \
+  2>&1 | tee audit/.../T3-postmutacion-tenancy.log | tail -30
+
+tests/test_tenancy_masters_certification_04.py ......................... [ 26%]
+.....                                                                    [ 31%]
+tests/test_uat_breeder_hatchery_s2_masters_tenancy.py .......            [ 39%]
+tests/test_uat_breeder_hatchery_s2_houses_tenancy.py ...                 [ 42%]
+tests/test_master_tenant_isolation.py ................                   [ 59%]
+tests/test_master_reference_tenancy.py ..........................        [ 87%]
+tests/security/test_multitenant_isolation.py ............                [100%]
+================== 94 passed, 1 warning in 100.30s (0:01:40) ===================
+```
+
+Resultado: **94 passed, 0 failed** · rc=0 · salida completa en
+`audit/ga-breeder-hatchery-owner-decisions-uat-recovery-04/T3-postmutacion-tenancy.log`
