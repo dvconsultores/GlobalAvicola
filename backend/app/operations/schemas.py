@@ -13,7 +13,10 @@ class BirdMovementSchema(BaseModel):
     model_config = {"from_attributes": True}
     sex: Optional[str] = None
     quantity: int = Field(default=0, ge=0)
-    avg_weight: Optional[float] = None
+    # `RP-S1-05B` (UAT Reproductoras/Incubadora S2): el peso promedio en gramos solo
+    # admite valores finitos `>= 0`; ausente sigue siendo peso desconocido y `0` se
+    # acepta. Un negativo (-999) se guardaba en la salida de aves.
+    avg_weight: Optional[float] = Field(default=None, ge=0, allow_inf_nan=False)
     week_number: Optional[int] = None
     breed_id: Optional[int] = None
     source_house_id: Optional[int] = None
@@ -61,7 +64,8 @@ class EggMovementSchema(BaseModel):
     model_config = {"from_attributes": True}
     egg_type: str  # fertile, dirty, broken, infertile, discarded, commercial
     quantity: int = Field(default=0, ge=0)
-    avg_weight: Optional[float] = None
+    # `RP-S1-05B`: mismo contrato que en `BirdMovementSchema` — peso promedio finito y `>= 0`.
+    avg_weight: Optional[float] = Field(default=None, ge=0, allow_inf_nan=False)
     classification_date: Optional[date] = None
     storage_start_date: Optional[date] = None
     storage_temp_c: Optional[float] = None

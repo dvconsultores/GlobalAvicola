@@ -1,7 +1,10 @@
+import math
 import os
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request, status
+from fastapi.encoders import jsonable_encoder
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from slowapi import Limiter, _rate_limit_exceeded_handler
@@ -134,6 +137,35 @@ async def _business_rule_violation_handler(request: Request, exc: BusinessRuleVi
     return JSONResponse(
         status_code=status.HTTP_400_BAD_REQUEST,
         content={"detail": exc.message, "rule": exc.rule_id or None},
+    )
+
+
+# `GA-UAT-BREEDER` · hallazgo `RP-S1-05B`.
+#
+# Un cuerpo que trae `NaN`/`Infinity`/`-Infinity` en un campo numérico es rechazado por
+# la validación de pydantic —el evento no llega a crearse—, pero el error arrastra ese
+# valor en su clave `input`. El manejador por defecto de FastAPI lo serializa con
+# `json.dumps(..., allow_nan=False)`, que revienta con «Out of range float values are not
+# JSON compliant»: el cliente veía un **500** donde la validación ya había decidido un
+# **422**. Este manejador devuelve el mismo 422 con la forma exacta del de FastAPI
+# —`{"detail": [ ... ]}`, con `type`, `loc`, `msg`, `input` y `ctx`, que es lo que lee
+# `frontend/src/components/Toast.tsx`— y solo sustituye el float no finito por su texto
+# (`"nan"`, `"inf"`, `"-inf"`) para que sea serializable. Cualquier otro caso —incluido
+# el error de validación corriente— sale intacto.
+def _float_serializable(valor: float):
+    """Deja pasar los floats finitos; `nan`/`inf`/`-inf` viajan como su texto."""
+    return valor if math.isfinite(valor) else str(valor)
+
+
+@app.exception_handler(RequestValidationError)
+async def _request_validation_handler(request: Request, exc: RequestValidationError):
+    """`422` con la forma de FastAPI, tolerando los `input` no finitos."""
+    return JSONResponse(
+        status_code=422,
+        content={
+            "detail": jsonable_encoder(
+                exc.errors(), custom_encoder={float: _float_serializable})
+        },
     )
 
 # CORS
