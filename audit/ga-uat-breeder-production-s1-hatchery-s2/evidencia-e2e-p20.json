@@ -1,0 +1,66 @@
+{
+  "spec": "p20-uat-breeder-production-hatchery-s2",
+  "generado": "2026-12-22T03:10:34.875Z",
+  "escenarios": {
+    "breeder": {
+      "lote": "S2P20-LOTE-r2y9rct8",
+      "lotId": 3
+    },
+    "incubadora": {
+      "lote": "S2P20H-LOTE-detfgvg5",
+      "lotId": 4
+    },
+    "plantas": {
+      "A": {
+        "company_id": 1,
+        "name": "P20-PLANTA-A-c5obx5f8",
+        "code": "P20Ac5obx5f8",
+        "location": null,
+        "id": 1,
+        "is_active": true,
+        "created_at": "2026-12-22T03:10:35.993713Z"
+      },
+      "B": {
+        "company_id": 1,
+        "name": "P20-PLANTA-B-c5obx5f8",
+        "code": "P20Bc5obx5f8",
+        "location": null,
+        "id": 2,
+        "is_active": true,
+        "created_at": "2026-12-22T03:10:36.012956Z"
+      }
+    },
+    "maquinas": {
+      "A": {
+        "hatchery_id": 1,
+        "name": "P20-MAQUINA-A-c5obx5f8",
+        "capacity": 1000,
+        "id": 1,
+        "is_active": true,
+        "created_at": "2026-12-22T03:10:36.026947Z"
+      },
+      "B": {
+        "hatchery_id": 2,
+        "name": "P20-MAQUINA-B-c5obx5f8",
+        "capacity": 1000,
+        "id": 2,
+        "is_active": true,
+        "created_at": "2026-12-22T03:10:36.058319Z"
+      }
+    },
+    "nacedoras": {
+      "A": {
+        "hatchery_id": 1,
+        "name": "P20-NACEDORA-A-c5obx5f8",
+        "capacity": 500,
+        "id": 1,
+        "is_active": true,
+        "created_at": "2026-12-22T03:10:36.070255Z"
+      }
+    }
+  },
+  "breeder": {
+    "antes": true,
+    "habilitadoPorElTest": false
+  }
+}

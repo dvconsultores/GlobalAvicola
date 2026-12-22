@@ -437,4 +437,5 @@ def test_ac14_sin_migracion_ni_rutas_nuevas():
     # 241: +1 `GET /corrections/events/{id}/correctable-fields` (SPEC 015 §3, S1-CORR-01).
     # 242: +1 `GET /operations/{id}/classification-candidates` (SPEC 016)
     # 243: +1 `GET /version` (SPEC 016, procedencia del build)
-    assert sum(1 for p, _, _ in enumerar_rutas(app) if p.startswith("/api/")) == 243
+    # 244: +1 `GET /api/v1/masters/hatcheries/{hatchery_id}/hatchers` (UAT Reproductoras-Producción/Incubadora S2 · bloque A, HAT-S2-05)
+    assert sum(1 for p, _, _ in enumerar_rutas(app) if p.startswith("/api/")) == 244
