@@ -1,0 +1,23 @@
+# Sondeo UAT 2026-12-22T12:06:45Z (solo lectura)
+## DNS
+84.247.161.106  avicola.globaldv.net
+## TLS con SNI correcto
+808B9095037F0000:error:0A000458:SSL routines:ssl3_read_bytes:tlsv1 unrecognized name:../ssl/record/rec_layer_s3.c:1602:SSL alert number 112
+CONNECTED(00000003)
+New, (NONE), Cipher is (NONE)
+## HTTP 80 Host UAT (primeras lineas)
+        <title>Default Site</title>
+                <h1>Congratulations!</h1>
+                <p>You've successfully started the Nginx Proxy Manager.</p>
+                <p>If you're seeing this site then you're trying to access a host that isn't set up yet.</p>
+            <p class="text-center"><small>Powered by <a href="https://github.com/jc21/nginx-proxy-manager" target="_blank">Nginx Proxy Manager</a></small></p>
+## HTTP 80 /api/v1/version
+code=404
+## verify_runtime_sha UAT
+curl: (35) OpenSSL/3.0.22: error:0A000458:SSL routines::tlsv1 unrecognized name
+ERROR: no se pudo leer https://avicola.globaldv.net/api/v1/version
+DEPLOYMENT_PARITY=FAIL
+rc=0
+## produccion (NO tocada, solo GET de version)
+{"git_sha":"81ef5c795c34d8bea9ea568bed1134c026f66842","build_time":"2026-12-15T20:15:40Z"}
+{"git_sha":"81ef5c795c34d8bea9ea568bed1134c026f66842","build_time":"2026-12-15T20:15:46Z","environment":"production"}
