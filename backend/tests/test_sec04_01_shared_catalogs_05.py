@@ -30,7 +30,10 @@ CONTROL        el lector no escribe · la raza global se ve desde A y desde B ·
                seleccionada) y la empresa A sigue leyéndolo · una raza con la línea
                genética de la empresa del actor se acepta
 CONTENCIÓN     crear, renombrar y dar de baja razas y fases productivas globales desde una
-               empresa → `403` · colgar una raza de la línea genética de otra empresa → `BR-07`
+               empresa → `403` · el mismo `403` sobre un id inexistente del catálogo global
+               (la autoridad se exige antes de resolver la fila: el inquilino no sondea
+               qué identificadores existen) · colgar una raza de la línea genética de otra
+               empresa → `BR-07`
 ```
 
 Escenario (prefijo `SEC5-`):
@@ -419,6 +422,35 @@ async def test_empresa_no_puede_editar_ni_dar_de_baja_fase_productiva(http_clien
     else:
         r = await http_client.delete(url, headers=cabecera)
     assert r.status_code == 403, (metodo, "sobre la fase global", r.status_code, r.text[:200])
+
+
+#: Identificador holgadamente inexistente en los catálogos globales (`2147483000` cabe en
+#: `int4`, así que no lo rechaza el parseo de la ruta: llega hasta el servicio).
+ID_INEXISTENTE = 2147483000
+
+
+@pytest.mark.parametrize("metodo", ["put", "delete"])
+@pytest.mark.parametrize("entidad", IDS_GLOBALES)
+async def test_empresa_recibe_403_y_no_404_sobre_catalogo_global_inexistente(http_client, esc,
+                                                                            entidad, metodo):
+    """`C-1`: la autoridad global se exige **antes** de resolver la fila, así que el `403`
+    tapa al `404` también sobre un id inexistente.
+
+    Un catálogo de plataforma lo lee cualquier empresa: si la comprobación de autoridad
+    cayera detrás de `get_by_id`, el `404` de un id inexistente y el `403` de uno existente
+    distinguirían qué identificadores hay en el catálogo, que es justo el sondeo que la
+    contención evita. El cuerpo del `PUT` es válido para que el `422` del esquema no oculte
+    el orden que se fija aquí.
+    """
+    cabecera = _token(esc["actor_a"])
+    url = f"/api/v1/masters/{entidad}/{ID_INEXISTENTE}"
+    if metodo == "put":
+        r = await http_client.put(url, headers=cabecera,
+                                  json={"name": f"{PREFIJO}INEXISTENTE"})
+    else:
+        r = await http_client.delete(url, headers=cabecera)
+    assert r.status_code == 403, (metodo, entidad, "sobre un id inexistente", r.status_code,
+                                 r.text[:200])
 
 
 async def test_raza_no_puede_apuntar_a_la_linea_genetica_de_otra_empresa(http_client, esc):

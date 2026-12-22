@@ -1,0 +1,114 @@
+# S6 · Prueba de sensibilidad (mutación) de la contención `SEC-04-01` · C-1 y C-2
+# Archivo mutado (uno solo): <repo>/backend/app/masters/service.py
+# Rama: develop · HEAD: c5685c7 · Base de la mutación: c5685c793947c4f12d3fad4ef1e4eb62a49cc897
+# Sin ramas, sin commit, sin `git add`, sin push. Cada mutación se aplicó de una en una.
+# Restauración entre mutaciones (y al final):
+#   git restore --source=c5685c793947c4f12d3fad4ef1e4eb62a49cc897 -- backend/app/masters/service.py
+#   comprobación posterior: git diff --quiet -- backend/app/masters/service.py -> rc=0 (en las 8)
+# Suite detectora (una sola, nunca dos en paralelo):
+#   cd <repo> && bash backend/scripts/run_tests.sh tests/test_sec04_01_shared_catalogs_05.py -q --tb=no -rf
+# Línea base sin mutar: 19 passed, 1 warning
+# Criterio: KILLED si al menos un test FAILED; SURVIVED si la suite pasa entera.
+#
+# --- Resultados ---
+M1 | KILLED | En MasterService.create se elimina la llamada a self._exigir_autoridad_global() (con su comentario); el alta de raza/fase desde un rol de empresa queda permitida | 1 failed, 18 passed | FAILED tests/test_sec04_01_shared_catalogs_05.py::test_empresa_no_puede_crear_raza_global
+M2 | KILLED | En MasterService.update se elimina la llamada a self._exigir_autoridad_global(); la renombrada de un catálogo global desde una empresa queda permitida | 2 failed, 17 passed | FAILED ...::test_empresa_no_puede_renombrar_raza_global · FAILED ...::test_empresa_no_puede_editar_ni_dar_de_baja_fase_productiva[put]
+M3 | KILLED | En MasterService.deactivate se elimina la llamada a self._exigir_autoridad_global(); la baja lógica de un catálogo global desde una empresa queda permitida | 2 failed, 17 passed | FAILED ...::test_empresa_no_puede_dar_de_baja_raza_global · FAILED ...::test_empresa_no_puede_editar_ni_dar_de_baja_fase_productiva[delete]
+M4 | KILLED | En _exigir_autoridad_global se invierte la condición: `and not self.is_super_admin` -> `and self.is_super_admin` (rechaza a la empresa y bloquea a la autoridad global) | 10 failed, 9 passed | FAILED ...::test_empresa_no_puede_renombrar_raza_global · ...::test_empresa_no_puede_dar_de_baja_raza_global · ...::test_empresa_no_puede_crear_raza_global · ...::test_empresa_no_puede_editar_ni_dar_de_baja_fase_productiva[put] · ...[delete] · ...::test_autoridad_global_administra_el_catalogo_global[breeds] · ...[productive-phases] · ...::test_autoridad_global_con_empresa_acepta_la_linea_genetica_propia · ...::test_autoridad_global_con_empresa_rechaza_la_linea_genetica_ajena · ...::test_autoridad_global_sin_empresa_solo_usa_lineas_de_plataforma
+M5 | SURVIVED | En update se mueve self._exigir_autoridad_global() a DESPUÉS de `item = await self.get_by_id(item_id)` (el orden 403-antes-que-404 deja de cumplirse) | 19 passed (idéntico a la línea base) | ninguna prueba falla — ver «Explicación de M5»
+M6 | KILLED | En _verificar_padres se elimina el bloque que llama a self._verificar_linea_genetica(...) para _MODELOS_CON_LINEA_GENETICA (la raza podría colgar de la línea de otra empresa) | 2 failed, 17 passed | FAILED ...::test_autoridad_global_con_empresa_rechaza_la_linea_genetica_ajena · FAILED ...::test_autoridad_global_sin_empresa_solo_usa_lineas_de_plataforma
+M7 | KILLED | En _verificar_linea_genetica la rama «autoridad global sin empresa» se sustituye por un `return` inmediato (sin comprobar que la línea sea de plataforma) | 1 failed, 18 passed | FAILED ...::test_autoridad_global_sin_empresa_solo_usa_lineas_de_plataforma
+M8 | KILLED | En _CATALOGOS_SOLO_AUTORIDAD_GLOBAL se quita "productive_phases" (queda {"breeds"}): las fases productivas vuelven a ser escribibles por empresas | 2 failed, 17 passed | FAILED ...::test_empresa_no_puede_editar_ni_dar_de_baja_fase_productiva[put] · ...[delete]
+#
+# --- Explicación de M5 (SURVIVED) ---
+# Mover la comprobación de autoridad detrás de `get_by_id` no cambia la respuesta HTTP que
+# observa la suite: `Breed` y `ProductivePhase` **no declaran `company_id`**, así que el
+# filtro genérico de inquilino (`_apply_company_filter`, rama `hasattr(self.model,
+# "company_id")`) no acota nada para ellos cuando el actor tiene empresa. `get_by_id`
+# encuentra la fila y, justo después, `_exigir_autoridad_global` responde `403`: el
+# inquilino recibe el mismo `403` que antes, solo que tras leer la fila.
+# Tampoco hay caso de `404`: para que el orden se observe haría falta que `get_by_id`
+# fallara antes (fila inexistente o de otro inquilino en un catálogo acotado), y la suite
+# no ejerce ese caso sobre `breeds`/`productive-phases` (los `404` de inquilino se fijan en
+# `tests/test_tenancy_catalog_matrix_05.py` sobre catálogos que sí declaran `company_id`).
+# Conclusión: el orden «403 antes de resolver la fila» es una garantía del código —y del
+# comentario de `update`/`deactivate`— pero **no** está fijada por prueba en esta suite; una
+# prueba que pidiera `PUT /api/v1/masters/breeds/<id inexistente>` desde una empresa y
+# exigiera `403` (y no `404`) la mataría. No se ha añadido ni modificado nada.
+#
+# --- Regresión posterior (tras restaurar el archivo) ---
+# 1) bash backend/scripts/run_tests.sh tests/test_sec04_01_shared_catalogs_05.py -q
+#    -> 19 passed, 1 warning in 25.59s  (rc=0)
+# 2) bash backend/scripts/run_tests.sh tests/test_tenancy_catalog_matrix_05.py -q
+#    -> 86 passed, 1 warning in 61.51s (0:01:01)  (rc=0)
+#
+# --- Cierre ---
+# Mutaciones aplicadas: 8 · KILLED: 7 · SURVIVED: 1 (M5)
+# Restauración final: git restore --source=c5685c7... -- backend/app/masters/service.py
+#   git diff --quiet -- backend/app/masters/service.py            -> rc=0
+#   git diff --quiet c5685c793947c4f12d3fad4ef1e4eb62a49cc897 -- backend frontend e2e -> rc=0
+#   git status --short | grep -v '^??'                            -> vacío (grep rc=1)
+#   git rev-parse HEAD -> c5685c793947c4f12d3fad4ef1e4eb62a49cc897 (sin cambios versionados)
+# Nota: no se transcribe ningún DSN, URL de base de datos, contraseña ni token. Los mensajes
+#       de fallo de pytest no se copian aquí; solo los identificadores de prueba.
+#
+# ══════════════════════════════════════════════════════════════════════════════
+# ACTUALIZACIÓN · M5 · SURVIVED -> KILLED (cierre del hueco de «Explicación de M5»)
+# Archivo mutado (único, transitorio): <repo>/backend/app/masters/service.py
+# Base: c5685c793947c4f12d3fad4ef1e4eb62a49cc897 (develop). Sin ramas, sin commit, sin
+# `git add`, sin push. Todo lo anterior en este fichero se conserva tal como se escribió.
+#
+# Prueba nueva (única añadida al archivo de test, ningún test previo tocado):
+#   tests/test_sec04_01_shared_catalogs_05.py::
+#     test_empresa_recibe_403_y_no_404_sobre_catalogo_global_inexistente[<entidad>-<metodo>]
+#   parametrizada: entidad ∈ {breeds, productive-phases} × metodo ∈ {put, delete} -> 4 casos
+#   Con el rol de empresa A hace PUT (cuerpo {"name": "SEC5-INEXISTENTE"}) y DELETE sobre
+#   /api/v1/masters/<entidad>/2147483000 — id inexistente que cabe en `int4`, así que no lo
+#   rechaza el parseo de la ruta — y exige 403 (no 404) en los cuatro casos.
+#
+# Línea base nueva (prueba añadida, service.py intacto):
+#   cd <repo> && bash backend/scripts/run_tests.sh tests/test_sec04_01_shared_catalogs_05.py -q
+#   -> 23 passed, 1 warning in 28.59s   (rc=0)     [19 -> 23: +4 casos de la prueba nueva]
+#
+# --- M5 repetida: sus dos mitades por separado y en conjunto ---
+# M5-a | KILLED | En MasterService.update se mueve self._exigir_autoridad_global() a DESPUÉS
+#        de `item = await self.get_by_id(item_id)` | 2 failed, 21 passed, 1 warning in 28.00s
+#        (rc=1) | FAILED ...inexistente[breeds-put] · ...inexistente[productive-phases-put]
+# M5-b | KILLED | En MasterService.deactivate se mueve self._exigir_autoridad_global() a
+#        DESPUÉS de `item = await self.get_by_id(item_id)` | 2 failed, 21 passed, 1 warning
+#        in 26.31s (rc=1) | FAILED ...inexistente[breeds-delete] ·
+#        ...inexistente[productive-phases-delete]
+# M5-c | KILLED | Ambas mitades movidas a la vez — la mutación M5 tal como se aplicó en su
+#        primera vuelta | 4 failed, 19 passed, 1 warning in 30.20s (rc=1) | FAILED
+#        ...inexistente[breeds-put] · ...[breeds-delete] · ...[productive-phases-put] ·
+#        ...[productive-phases-delete]
+#
+# Por qué ahora muere: con la autoridad global comprobada **detrás** de `get_by_id`, un id
+# inexistente del catálogo global responde `404` al rol de empresa; el `403` pasa a delatar
+# qué identificadores existen, que es el sondeo que el orden «403 antes que 404» evita. La
+# prueba fija el orden, no solo el código de estado final. Las otras 19 pruebas no cambian
+# de resultado: la mutación solo se observa en el caso «id inexistente».
+# Restauración entre variantes y al final:
+#   git restore --source=c5685c793947c4f12d3fad4ef1e4eb62a49cc897 -- backend/app/masters/service.py
+#   git diff --quiet -- backend/app/masters/service.py                                   -> rc=0
+#   git diff --quiet c5685c793947c4f12d3fad4ef1e4eb62a49cc897 -- backend/app/masters/service.py
+#                                                                                        -> rc=0
+#
+# --- Regresión posterior (service.py restaurado a c5685c7, prueba nueva incluida) ---
+# 1) bash backend/scripts/run_tests.sh tests/test_sec04_01_shared_catalogs_05.py -q
+#    -> 23 passed, 1 warning in 28.17s  (rc=0)
+# 2) bash backend/scripts/run_tests.sh tests/test_tenancy_catalog_matrix_05.py -q
+#    -> 86 passed, 1 warning in 59.40s  (rc=0)
+#
+# --- Cierre actualizado ---
+# Mutaciones aplicadas: 8 · KILLED: 8 · SURVIVED: 0  (M5 verificada en sus dos mitades)
+# Restauración final: git restore --source=c5685c7... -- backend/app/masters/service.py
+#   git diff --quiet -- backend/app/masters/service.py                                 -> rc=0
+#   git diff --quiet c5685c793947c4f12d3fad4ef1e4eb62a49cc897 -- backend/app/masters/service.py
+#                                                                                      -> rc=0
+#   git status --short | grep -v '^??'  -> solo backend/tests/test_sec04_01_shared_catalogs_05.py
+#   git rev-parse HEAD -> c5685c793947c4f12d3fad4ef1e4eb62a49cc897 (sin commit)
+# Nota: los recuentos de las filas M1-M4 y M6-M8 de más arriba corresponden a la línea base
+#       anterior (19 pruebas) y no se han vuelto a aplicar en esta actualización; con la
+#       prueba nueva, el Δ es de +4 casos, verdes con service.py intacto y rojos en M5-c.
+# Nota: no se transcribe ningún DSN, URL de base de datos, contraseña ni token.

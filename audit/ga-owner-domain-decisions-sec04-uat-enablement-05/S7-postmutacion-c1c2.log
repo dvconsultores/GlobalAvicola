@@ -1,0 +1,53 @@
+# S7 · Resumen posterior a la prueba de mutación de `SEC-04-01` · C-1 y C-2
+# Base: c5685c793947c4f12d3fad4ef1e4eb62a49cc897 (develop). Sin ramas, sin commit, sin `git add`.
+# Detalle por mutación: S6-mutaciones-c1c2.log (misma carpeta).
+#
+# 1 · Mutación (archivo único: backend/app/masters/service.py)
+#   M1 create sin _exigir_autoridad_global ....................... KILLED  (1 failed)
+#   M2 update sin _exigir_autoridad_global ....................... KILLED  (2 failed)
+#   M3 deactivate sin _exigir_autoridad_global ................... KILLED  (2 failed)
+#   M4 condición de autoridad invertida (is_super_admin) ......... KILLED  (10 failed)
+#   M5 _exigir_autoridad_global movido tras get_by_id ............ KILLED  (4 failed; 2 failed
+#                                                                   en cada mitad, ver §3)
+#   M6 _verificar_padres sin _verificar_linea_genetica ........... KILLED  (2 failed)
+#   M7 _verificar_linea_genetica: rama «sin empresa» -> return .... KILLED  (1 failed)
+#   M8 _CATALOGOS_SOLO_AUTORIDAD_GLOBAL sin "productive_phases" ... KILLED  (2 failed)
+#   Total: 8 aplicadas · 8 KILLED · 0 SURVIVED
+#   (M1-M4 y M6-M8 con la línea base de 19 pruebas; M5 repetida con la de 23, ver §3 y S6.)
+#
+# 2 · Solapamiento observado (informativo, no es un fallo de la suite)
+#   La prueba test_raza_no_puede_apuntar_a_la_linea_genetica_de_otra_empresa no cambió de
+#   resultado en M6: el actor es un rol de empresa, así que la negativa le llega antes por C-1
+#   (`403`) y no por `BR-07`. Lo fija `test_autoridad_global_con_empresa_rechaza_la_linea_
+#   genetica_ajena`, que sí mata M6. Está documentado en el propio docstring de la prueba.
+#
+# 3 · M5: del hueco al KILLED — el orden `403` antes que `404` ya está fijado por prueba
+#   Primera vuelta: M5 SOBREVIVÍA porque `Breed` y `ProductivePhase` no declaran
+#   `company_id`, así que `get_by_id` no acota nada para el inquilino cuando la fila existe;
+#   la suite solo miraba el código de estado final de filas existentes. El hueco se cerró
+#   con una prueba nueva (único test añadido, ningún test previo modificado):
+#     test_empresa_recibe_403_y_no_404_sobre_catalogo_global_inexistente
+#       parametrizada entidad ∈ {breeds, productive-phases} × metodo ∈ {put, delete}
+#       → 4 casos: PUT (cuerpo {"name": "SEC5-INEXISTENTE"}) y DELETE sobre el id
+#       inexistente 2147483000 con el rol de empresa A, exigiendo 403 y no 404.
+#   Con ella la mutación muere en sus dos mitades y en conjunto:
+#     update movido tras get_by_id ..... 2 failed, 21 passed  [breeds-put, productive-phases-put]
+#     deactivate movido tras get_by_id .. 2 failed, 21 passed  [breeds-delete, productive-phases-delete]
+#     ambas mitades movidas ............. 4 failed, 19 passed  [los 4 casos]
+#   Detalle por variante en S6-mutaciones-c1c2.log, sección «ACTUALIZACIÓN · M5».
+#   Línea base nueva del archivo de test: 23 passed, 1 warning in 28.59s   rc=0
+#
+# 4 · Regresión posterior (archivo restaurado al estado de c5685c7, prueba nueva incluida)
+#   bash backend/scripts/run_tests.sh tests/test_sec04_01_shared_catalogs_05.py -q
+#     -> 23 passed, 1 warning in 28.17s                                    rc=0
+#   bash backend/scripts/run_tests.sh tests/test_tenancy_catalog_matrix_05.py -q
+#     -> 86 passed, 1 warning in 59.40s (0:00:59)                          rc=0
+#
+# 5 · Comprobaciones de git (finales)
+#   git diff --quiet c5685c793947c4f12d3fad4ef1e4eb62a49cc897 -- backend/app/masters/service.py  rc=0
+#   git diff --quiet -- backend/app/masters/service.py                                 rc=0
+#   git status --short | grep -v '^??'  -> solo backend/tests/test_sec04_01_shared_catalogs_05.py
+#   git rev-parse HEAD                                                 c5685c793947c4f1...
+#   Sin `git add`, sin commit, sin push. Cambios en el árbol: el archivo de test (prueba nueva)
+#   y estos dos .log (`git` los ignora por `*.log`, ver .gitignore).
+#   Sin DSN, sin URL de base de datos, sin contraseñas ni tokens.
