@@ -1,0 +1,9 @@
+IMPLEMENTATION_SHA=ba1493d1a3f4f408c0604a487bd20db6531b521f
+M01 BirdMovementSchema.avg_weight sin ge=0 (peso negativo aceptado): KILLED rc=1 · 3 failed, 8 passed
+M02 BirdMovementSchema.avg_weight con allow_inf_nan=True (no finitos aceptados): KILLED rc=1 · 1 failed, 10 passed
+M03 EggMovementSchema.avg_weight sin ge=0 (peso negativo aceptado): KILLED rc=1 · 1 failed, 10 passed
+M04 manejador de RequestValidationError sin registrar en main.py: KILLED rc=1 · 2 failed, 1 passed
+M05 _INQUILINO_POR_PADRE sin "incubators" (incubadoras de otra empresa listadas): KILLED rc=1 · 2 failed, 5 passed
+M06 _INQUILINO_POR_PADRE sin "houses" (galpones de otra empresa listados): KILLED rc=1 · 2 failed, 1 passed
+M07 _INQUILINO_POR_PADRE sin "hatchers" (nacedoras de otra empresa listadas/operables): KILLED rc=1 · 2 failed, 5 passed
+M08 get_hatchers_by_hatchery sin filtro de empresa en la verificacion de planta (planta ajena devuelve sus nacedoras): KILLED rc=1 · 1 failed, 6 passed

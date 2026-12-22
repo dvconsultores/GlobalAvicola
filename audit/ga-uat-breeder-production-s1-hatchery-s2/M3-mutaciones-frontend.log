@@ -1,0 +1,7 @@
+IMPLEMENTATION_SHA=ba1493d1a3f4f408c0604a487bd20db6531b521f
+M09 maquinasDeLaPlanta devuelve siempre maquinas sin filtrar: KILLED rc=1 · 4 failed | 6 passed (10) en uatBP.hatcheryMachines.test.tsx
+M10 maquinaCompatible devuelve siempre true: KILLED rc=1 · 4 failed | 6 passed (10) en uatBP.hatcheryMachines.test.tsx
+M11 maquinasDeLaPlanta conserva maquinas sin planta con planta elegida: KILLED rc=1 · 1 failed | 9 passed (10) en uatBP.hatcheryMachines.test.tsx
+M12 OperationFormPage onChange de planta sin limpieza de maquinas incompatibles: KILLED rc=1 · 1 failed | 9 passed (10) en uatBP.hatcheryMachines.test.tsx
+M13 pesoInvalido no rechaza peso negativo: KILLED rc=1 · 3 failed | 6 passed (9) en uatBP.weightNonNegative.test.tsx
+M14 pesoInvalido no rechaza valor no finito (Infinity): KILLED rc=1 · 1 failed | 8 passed (9) en uatBP.weightNonNegative.test.tsx
