@@ -1,0 +1,24 @@
+# S3 · Prueba de sensibilidad (mutación) sobre <repo>/backend/app/masters/service.py
+# Rama: develop · HEAD: 543d833 · Base de la mutación: 543d833
+# Solo se mutó backend/app/masters/service.py. Sin commit, sin add, sin push, sin ramas.
+# Restauración entre mutaciones: git restore --source=543d833 -- backend/app/masters/service.py
+#   y comprobación git diff --quiet -- backend/app/masters/service.py (rc=0) antes de la siguiente.
+# Comando por mutación (uno cada vez, nunca en paralelo):
+#   cd <repo> && bash backend/scripts/run_tests.sh tests/test_tenancy_catalog_matrix_05.py tests/test_sec04_01_shared_catalogs_05.py -q -x
+# Línea base sin mutar (mismo comando sin -x): 92 passed, 6 xfailed
+# Criterio: KILLED si al menos un test FAILED/ERROR (incluye XPASS-strict); SURVIVED si todo pasa.
+#
+# --- Resultados ---
+M1 | KILLED | Filtro de empresa: en _apply_company_filter, rama `if hasattr(self.model, "company_id")`, se elimina la línea final `query = query.where(self.model.company_id == self.user_company_id)` (la rama queda sin acotar para catálogos normales) | cmd: bash backend/scripts/run_tests.sh tests/test_tenancy_catalog_matrix_05.py tests/test_sec04_01_shared_catalogs_05.py -q -x | 1st FAILED: tests/test_tenancy_catalog_matrix_05.py::test_lista_de_cada_empresa_solo_trae_lo_suyo[genetic-lines] — "fuga: el listado de actor_a trae la fila de la empresa b (genetic-lines)" (1 failed, 2.05s)
+M2 | KILLED | Alta: en create, no se impone la empresa del actor — se comenta `item_data["company_id"] = self.user_company_id` (queda el `company_id` que manda el cliente) | cmd: bash backend/scripts/run_tests.sh tests/test_tenancy_catalog_matrix_05.py tests/test_sec04_01_shared_catalogs_05.py -q -x | 1st FAILED: tests/test_tenancy_catalog_matrix_05.py::test_alta_con_company_id_ajeno_no_deja_fila_en_b[genetic-lines] — "la fila creada desde A quedó asignada a la empresa B (genetic-lines)" (1 failed, 70 passed, 46.84s)
+M3 | KILLED | Detalle/edición/baja: en get_by_id la consulta deja de aplicar _apply_company_filter (`query = select(self.model)`) | cmd: bash backend/scripts/run_tests.sh tests/test_tenancy_catalog_matrix_05.py tests/test_sec04_01_shared_catalogs_05.py -q -x | 1st FAILED: tests/test_tenancy_catalog_matrix_05.py::test_detalle_por_id_ajeno_da_404[genetic-lines] — GET de fila ajena responde 200 en lugar de 404 (1 failed, 28 passed, 19.50s)
+M4 | KILLED | Compartidos: get_by_id llama a _apply_company_filter(..., incluir_compartidos=True) (el detalle/edición/baja verían filas de plataforma de mortality_causes y cull_causes) | cmd: bash backend/scripts/run_tests.sh tests/test_tenancy_catalog_matrix_05.py tests/test_sec04_01_shared_catalogs_05.py -q -x | 1st FAILED: tests/test_tenancy_catalog_matrix_05.py::test_compartida_se_lee_pero_no_se_escribe[mortality-causes] — "detalle de la compartida" responde 200 en lugar de 404 (1 failed, 84 passed, 55.81s)
+M5 | KILLED | Búsqueda: en get_all el filtro de empresa se omite cuando `search` no está vacío (`if not search: query = self._apply_company_filter(query, incluir_compartidos=True)`). Mutación equivalente: la estructura no permite invertir limpiamente el orden sin mover el bloque completo de búsqueda | cmd: bash backend/scripts/run_tests.sh tests/test_tenancy_catalog_matrix_05.py tests/test_sec04_01_shared_catalogs_05.py -q -x | 1st FAILED: tests/test_tenancy_catalog_matrix_05.py::test_busqueda_exacta_no_encuentra_la_ajena[genetic-lines] — la búsqueda de actor_a devolvió la fila de b (1 failed, 14 passed, 11.02s)
+#
+# --- Cierre ---
+# Mutaciones aplicadas: 5 · KILLED: 5 · SURVIVED: 0 · NOT_APPLICABLE: 0
+# Restauración final verificada: git diff --quiet -- backend/app/masters/service.py -> rc=0
+# Árbol de trabajo frente a 543d833 (backend + frontend + e2e): git diff --quiet 543d833 -- backend frontend e2e -> rc=0
+# HEAD tras la prueba: 543d833 (develop) · sin cambios versionados
+# Nota: las salidas completas de pytest en caso de fallo pueden mostrar el dict `esc` del fixture
+#       con la URL de la base de pruebas (credencial efímera). No se transcribe ningún secreto aquí.

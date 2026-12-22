@@ -1,0 +1,46 @@
+# S5 · Sondeo público de UAT y de producción (GA-OWNER-DOMAIN-DECISIONS-SEC04-UAT-ENABLEMENT-05)
+# Herramienta: verify_uat_public.sh (solo lectura: GET públicos y lectura del certificado; sin credenciales)
+# Fecha UTC de la sesión: 2026-12-22T20:40Z
+# Nota: producción solo se consultó con GET públicos; no se modificó nada.
+
+=== HOST=avicola.globaldv.net (UAT) · UTC=2026-12-22T20:40Z · EXPECTED_SHA=8e6070be0d9e65d92e2f72930617bb255fbb82f4 (origin/develop) · COMMAND=bash verify_uat_public.sh avicola.globaldv.net 8e6070be0d9e65d92e2f72930617bb255fbb82f4 ===
+DNS_RESOLVES=84.247.161.106
+HTTPS=FAIL
+CERTIFICATE_HOSTNAME=FAIL
+CERTIFICATE_NOT_AFTER=UNKNOWN
+CERTIFICATE_DAYS_LEFT=UNKNOWN
+FRONTEND=UNHEALTHY
+FRONTEND_GIT_SHA=UNKNOWN
+BACKEND=UNHEALTHY
+BACKEND_GIT_SHA=UNKNOWN
+BACKEND_ENVIRONMENT=UNKNOWN
+curl: (35) OpenSSL/3.0.22: error:0A000458:SSL routines::tlsv1 unrecognized name
+ERROR: no se pudo leer https://avicola.globaldv.net/api/v1/version
+DEPLOYMENT_PARITY=FAIL
+UAT_PUBLIC_CHECK=FAIL
+=== EXIT_CODE=1 ===
+
+=== HOST=avicola.liderpollo.online (producción, solo lectura) · UTC=2026-12-22T20:40Z · EXPECTED_SHA=81ef5c795c34d8bea9ea568bed1134c026f66842 (main) · COMMAND=bash verify_uat_public.sh avicola.liderpollo.online 81ef5c795c34d8bea9ea568bed1134c026f66842 ===
+DNS_RESOLVES=198.199.71.8
+HTTPS=PASS
+CERTIFICATE_HOSTNAME=PASS
+CERTIFICATE_NOT_AFTER=Feb 17 14:39:42 2027 GMT
+CERTIFICATE_DAYS_LEFT=56
+FRONTEND=HEALTHY
+FRONTEND_GIT_SHA=81ef5c795c34d8bea9ea568bed1134c026f66842
+BACKEND=HEALTHY
+BACKEND_GIT_SHA=81ef5c795c34d8bea9ea568bed1134c026f66842
+BACKEND_ENVIRONMENT=production
+SOURCE_SHA=81ef5c795c34d8bea9ea568bed1134c026f66842
+BACKEND_RUNTIME_SHA=81ef5c795c34d8bea9ea568bed1134c026f66842
+FRONTEND_RUNTIME_SHA=81ef5c795c34d8bea9ea568bed1134c026f66842
+BACKEND_BUILD_TIME=2026-12-15T20:15:46Z
+FRONTEND_BUILD_TIME=2026-12-15T20:15:40Z
+DEPLOYMENT_PARITY=PASS
+UAT_PUBLIC_CHECK=PASS
+=== EXIT_CODE=0 ===
+
+# Lectura: UAT sigue inaccesible desde fuera (el proxy responde y no reconoce el nombre: alerta TLS 112),
+# por lo que UAT_PUBLIC_CHECK=FAIL y la paridad de UAT no puede comprobarse.
+# Producción sirve 81ef5c7 (main) con paridad PASS contra sí misma; no incluye las correcciones de develop,
+# así que no sirve para el retest.
