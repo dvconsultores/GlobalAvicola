@@ -71,6 +71,19 @@ class MasterService:
     #: el listado la fila compartida sería inalcanzable aunque la validación la admitiera.
     _CATALOGOS_CON_COMPARTIDOS = {"mortality_causes", "cull_causes"}
 
+    #: Catálogos **globales de plataforma**: no declaran `company_id` y los comparten todas
+    #: las empresas, así que escribirlos desde un rol de inquilino cambia lo que ven las
+    #: demás — `SEC-04-01` · C-1. Se declaran por nombre de tabla, como las otras listas:
+    #: que el esquema no tenga `company_id` dice que la fila no es de nadie, no que
+    #: cualquiera pueda administrarla.
+    #:
+    #: La **lectura no cambia**: que ambas empresas vean la raza y la fase globales es el
+    #: diseño del catálogo (`TENANT_RESOURCE_CLASSIFICATION.md`). Lo que se reserva a la
+    #: autoridad global (`is_super_admin`) es el alta, la renombrada y la baja. No entran
+    #: aquí `mortality_causes` ni `cull_causes`: tienen su propio régimen compartido
+    #: (`_CATALOGOS_CON_COMPARTIDOS`) y no se toca.
+    _CATALOGOS_SOLO_AUTORIDAD_GLOBAL = {"breeds", "productive_phases"}
+
     #: Modelos cuya empresa **no** está en la fila sino en su padre — `GA-UAT-BREEDER` · S2.
     #:
     #: Ni las máquinas de planta (`incubators`, `hatchers`) ni los galpones (`houses`)
@@ -247,6 +260,30 @@ class MasterService:
     #: admite el uso compartido entre empresas.
     _PADRES_TENANT = {"farm_id": "Farm", "hatchery_id": "Hatchery"}
 
+    #: Modelos que pueden referenciar una **línea genética** desde el CRUD genérico —
+    #: `SEC-04-01` · C-2. Vive aparte de `_PADRES_TENANT` porque la línea es un catálogo
+    #: con `company_id` **anulable** y su contrato no es el de pertenencia estricta sino el
+    #: de `verificar_catalogo_de_empresa` (`R-179`): la de plataforma (`company_id NULL`) se
+    #: admite, la propia se admite, la ajena se comporta como inexistente.
+    #:
+    #: `lots` queda fuera a propósito: su pertenencia ya se valida en `lots/service.py`
+    #: (`R-203`) con la semántica de «referencia nueva» de `OD-21`, que aquí se perdería.
+    _MODELOS_CON_LINEA_GENETICA = {"breeds"}
+
+    def _exigir_autoridad_global(self) -> None:
+        """`SEC-04-01` · C-1: un catálogo de plataforma lo escribe solo la autoridad global.
+
+        Se comprueba **antes** de resolver la fila. Al inquilino no se le responde `404` por
+        un catálogo que sí ve —es global, y por eso lo lista— sino `403`: la fila existe y
+        es legible; lo que falta es la autoridad para cambiarla.
+        """
+        if (self.model.__tablename__ in self._CATALOGOS_SOLO_AUTORIDAD_GLOBAL
+                and not self.is_super_admin):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Este catálogo es global: solo la autoridad global puede modificarlo",
+            )
+
     async def _verificar_padres(self, item_data: dict) -> None:
         """El recurso padre debe pertenecer a la misma compañía (`GA-REM-002 AC10`).
 
@@ -265,6 +302,37 @@ class MasterService:
                 self.db, getattr(masters_models, nombre_modelo), valor,
                 self.user_company_id, nombre_modelo,
             )
+
+        if self.model.__tablename__ in self._MODELOS_CON_LINEA_GENETICA:
+            await self._verificar_linea_genetica(item_data.get("genetic_line_id"))
+
+    async def _verificar_linea_genetica(self, valor: Any) -> None:
+        """`SEC-04-01` · C-2: la línea genética referenciada debe ser visible para el actor.
+
+        `verificar_catalogo_de_empresa` (`R-179`) admite la línea compartida —`company_id`
+        nulo— y la de la propia empresa; la de otra se comporta como inexistente (`BR-07`,
+        `400`), sin distinguir «no existe» de «no es tuya».
+
+        La autoridad global **sin empresa efectiva** no abre la mano por serlo: `OD-14.d`
+        prohíbe «sin empresa → todas las empresas», así que solo puede referenciar la línea
+        de plataforma. Situarse en una empresa (`switch-company`, `OD-14.b`) le da el
+        alcance normal.
+        """
+        if valor is None:
+            return
+        from ..tenancy import verificar_catalogo_de_empresa
+        from .models import GeneticLine
+
+        if self.is_super_admin and self.user_company_id is None:
+            duenio = (await self.db.execute(
+                select(GeneticLine.company_id).where(GeneticLine.id == valor)
+            )).one_or_none()
+            if duenio is None or duenio[0] is not None:
+                raise BusinessRuleViolation("Línea genética no encontrado", "BR-07")
+            return
+        await verificar_catalogo_de_empresa(
+            self.db, GeneticLine, valor, self.user_company_id, "Línea genética",
+        )
 
     async def _auditar(self, accion, item, previos=None, nuevos=None) -> None:
         """`GA-REM-032 AC02`. Alta, edición y baja lógica de un maestro o un lote.
@@ -287,6 +355,10 @@ class MasterService:
 
     async def create(self, data: Any) -> Any:
         """Create a new item. Auto-assigns company_id from current user."""
+        # `SEC-04-01` · C-1. Antes de todo lo demás: un catálogo de plataforma no se crea
+        # desde un inquilino.
+        self._exigir_autoridad_global()
+
         item_data = data.model_dump()
 
         # `R-196`/`R-50`. La empresa de un maestro con `company_id` la resuelve
@@ -310,6 +382,9 @@ class MasterService:
 
     async def update(self, item_id: int, data: Any) -> Any:
         """Update an existing item. Respects company isolation."""
+        # `SEC-04-01` · C-1. Antes de `get_by_id`: al inquilino le corresponde `403`, no el
+        # `404` de una fila que sí puede leer.
+        self._exigir_autoridad_global()
         item = await self.get_by_id(item_id)
         update_data = data.model_dump(exclude_unset=True)
         # Mover un maestro bajo un padre ajeno es la misma escritura entre inquilinos que
@@ -326,6 +401,8 @@ class MasterService:
 
     async def deactivate(self, item_id: int) -> None:
         """Soft delete: set is_active=False. Respects company isolation."""
+        # `SEC-04-01` · C-1. Mismo orden que en `update`: `403` antes que `404`.
+        self._exigir_autoridad_global()
         item = await self.get_by_id(item_id)
         item.is_active = False
         await self.db.flush()

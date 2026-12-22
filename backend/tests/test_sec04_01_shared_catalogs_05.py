@@ -1,27 +1,46 @@
-"""`SEC-04-01` · catálogos **globales** (`breeds`, `productive-phases`) escribibles por empresas.
+"""`SEC-04-01` · catálogos **globales** (`breeds`, `productive-phases`) reservados a la autoridad global.
 
-`Breed` y `ProductivePhase` (`app/masters/models.py`) **no** declaran `company_id` y tampoco
-están en `MasterService._INQUILINO_POR_PADRE`, de modo que el filtro de inquilino del CRUD
-genérico (`register_crud`, rutas `/api/v1/masters/<entidad>`) no acota nada: cualquier rol de
-empresa con `masters:create|update|delete` escribe el catálogo que comparten todas. El
-hallazgo es de **escritura**, no de visibilidad: que ambas empresas vean la raza global es el
-diseño.
+`Breed` y `ProductivePhase` (`app/masters/models.py`) **no** declaran `company_id`: son catálogos
+de plataforma que comparten todas las empresas, y que las dos empresas vean la raza global es el
+diseño, no el defecto. `SEC-04-01` era un hallazgo de **escritura**: el CRUD genérico
+(`register_crud`, rutas `/api/v1/masters/<entidad>`) dejaba que cualquier rol de inquilino con
+`masters:create|update|delete` creara, renombrara y diera de baja el catálogo compartido, y que
+colgara una raza de la línea genética de **otra** empresa (`MasterService._PADRES_TENANT` solo
+miraba `farm_id` y `hatchery_id`).
+
+Contención aplicada en `MasterService` (`app/masters/service.py`):
+
+```
+C-1  `_CATALOGOS_SOLO_AUTORIDAD_GLOBAL`   el alta, la edición y la baja de `breeds` y
+                                          `productive_phases` exigen `is_super_admin` → `403`
+                                          al inquilino, comprobado antes de resolver la fila.
+                                          La lectura no cambia: el catálogo global se sigue
+                                          listando y abriendo desde cualquier empresa.
+C-2  `_MODELOS_CON_LINEA_GENETICA`        la `genetic_line_id` de una raza se valida con
+                                          `verificar_catalogo_de_empresa` (`R-179`): la línea
+                                          de plataforma y la propia se admiten, la ajena se
+                                          comporta como inexistente (`BR-07`, `400`).
+```
 
 ```
 CONTROL        el lector no escribe · la raza global se ve desde A y desde B ·
                las líneas genéticas y los catálogos de empresa sí están aislados ·
-               el alta de empresa ignora el `company_id` que manda el cliente
-EXPLOTACIÓN    renombrar, dar de baja, crear razas globales, editar/baja de fases
-               y colgar una raza de la línea genética de otra empresa (DEC-14)
+               el alta de empresa ignora el `company_id` que manda el cliente ·
+               la autoridad global administra el catálogo global (también sin empresa
+               seleccionada) y la empresa A sigue leyéndolo · una raza con la línea
+               genética de la empresa del actor se acepta
+CONTENCIÓN     crear, renombrar y dar de baja razas y fases productivas globales desde una
+               empresa → `403` · colgar una raza de la línea genética de otra empresa → `BR-07`
 ```
 
 Escenario (prefijo `SEC5-`):
 
 ```
-Empresa A   línea genética A · rol_a (masters read/create/update/delete)
-Empresa B   línea genética B · proveedor B · rol_b (ídem)
-GLOBAL      raza global (genetic_line_id NULL) · fase productiva global
-LECTOR_A    rol solo de lectura sobre masters · empresa A
+Empresa A     línea genética A · rol_a (masters read/create/update/delete)
+Empresa B     línea genética B · proveedor B · rol_b (ídem)
+GLOBAL        raza global (genetic_line_id NULL) · fase productiva global · línea de plataforma
+LECTOR_A      rol solo de lectura sobre masters · empresa A
+SUPER         autoridad global (`is_super_admin`, rol de sistema sin empresa)
 ```
 """
 from __future__ import annotations
@@ -46,6 +65,12 @@ CATALOGOS_GLOBALES: dict[str, tuple[str, str]] = {
 }
 IDS_GLOBALES = list(CATALOGOS_GLOBALES)
 
+#: Clave del escenario con el nombre de la fila global sembrada, por entidad de ruta.
+NOMBRES_GLOBALES: dict[str, str] = {
+    "breeds": "nombre_raza_global",
+    "productive-phases": "nombre_fase_global",
+}
+
 
 def _token(user_id: int, company_id: int | None = None) -> dict:
     """Cabecera `Bearer`. `company_id` reclama un contexto de empresa; `R-48` decide si vale."""
@@ -57,13 +82,16 @@ def _token(user_id: int, company_id: int | None = None) -> dict:
 
 @pytest_asyncio.fixture
 async def esc(test_database_url):
-    """Dos empresas, tres actores y los catálogos globales sembrados.
+    """Dos empresas, cuatro actores y los catálogos globales sembrados.
 
     ```
-    Empresa A   línea genética A · rol_a (masters read/create/update/delete)
-    Empresa B   línea genética B · proveedor B · rol_b (ídem)
-    GLOBAL      raza global (genetic_line_id NULL) · fase productiva global
-    LECTOR_A    rol solo de lectura sobre masters · empresa A
+    Empresa A     línea genética A · rol_a (masters read/create/update/delete)
+    Empresa B     línea genética B · proveedor B · rol_b (ídem)
+    GLOBAL        raza global (genetic_line_id NULL) · fase productiva global ·
+                  línea genética de plataforma (`company_id NULL`)
+    LECTOR_A      rol solo de lectura sobre masters · empresa A
+    SUPER         autoridad global: rol de sistema (`company_id NULL`) con el comodín
+                  `("*", …)` y alcance `all`, sin empresa asignada (`R-199`/`OD-13.c`)
     ```
 
     No hay unidades de negocio ni lotes: estos catálogos no cuelgan de ninguno.
@@ -91,7 +119,11 @@ async def esc(test_database_url):
                      is_active=True)
         rol_lector = Role(name=f"{PREFIJO}RolLect-{uuid.uuid4().hex[:6]}", company_id=a.id,
                           is_active=True)
-        s.add_all([rol_a, rol_b, rol_lector])
+        # Rol de **sistema** (`company_id NULL`): es lo que `R-199`/`OD-13.c` exige para que
+        # el comodín sea autoridad global y no un permiso suelto de inquilino.
+        rol_global = Role(name=f"{PREFIJO}RolGlobal-{uuid.uuid4().hex[:6]}", company_id=None,
+                          is_active=True)
+        s.add_all([rol_a, rol_b, rol_lector, rol_global])
         await s.flush()
         for rol in (rol_a, rol_b):
             for modulo, accion in permisos_escritura:
@@ -99,6 +131,9 @@ async def esc(test_database_url):
                                  scope_type="company"))
         s.add(Permission(role_id=rol_lector.id, module="masters", action=PA.READ,
                          scope_type="company"))
+        for accion in PermissionAction:
+            s.add(Permission(role_id=rol_global.id, module="*", action=accion,
+                             scope_type="all"))
         await s.flush()
 
         def _usuario(company_id, marca, rol):
@@ -111,7 +146,10 @@ async def esc(test_database_url):
         actor_a = _usuario(a.id, "ACTORA", rol_a)
         actor_b = _usuario(b.id, "ACTORB", rol_b)
         lector_a = _usuario(a.id, "LECTORA", rol_lector)
-        s.add_all([actor_a, actor_b, lector_a])
+        # La autoridad global no pertenece a ninguna empresa: se sitúa con `switch-company`
+        # o con el claim `company_id` del token (`OD-14.b`).
+        superadmin = _usuario(None, "SUPER", rol_global)
+        s.add_all([actor_a, actor_b, lector_a, superadmin])
         await s.flush()
 
         hexa = uuid.uuid4().hex[:4]
@@ -119,6 +157,9 @@ async def esc(test_database_url):
                               code=f"{PREFIJO}LA-{hexa}", is_active=True)
         linea_b = GeneticLine(company_id=b.id, name=f"{PREFIJO}LINEA-B-{hexa}",
                               code=f"{PREFIJO}LB-{hexa}", is_active=True)
+        # Línea de **plataforma**: `company_id NULL` = compartida por todas (`R-179`).
+        linea_global = GeneticLine(company_id=None, name=f"{PREFIJO}LINEA-G-{hexa}",
+                                   code=f"{PREFIJO}LG-{hexa}", is_active=True)
         # Catálogo global: sin `company_id` y sin línea genética (fila de plataforma).
         raza_global = Breed(name=f"{PREFIJO}RAZA-{hexa}", genetic_line_id=None,
                             is_active=True)
@@ -126,14 +167,16 @@ async def esc(test_database_url):
         fase_global = ProductivePhase(name=f"{PREFIJO}FASE-{hexa}",
                                       code=f"{PREFIJO}{hexa}", is_active=True)
         prov_b = Supplier(company_id=b.id, name=f"{PREFIJO}PROV-B-{hexa}", is_active=True)
-        s.add_all([linea_a, linea_b, raza_global, fase_global, prov_b])
+        s.add_all([linea_a, linea_b, linea_global, raza_global, fase_global, prov_b])
         await s.flush()
         await s.commit()
 
         datos = {
             "url": test_database_url, "a": a.id, "b": b.id,
             "actor_a": actor_a.id, "actor_b": actor_b.id, "lector_a": lector_a.id,
+            "super": superadmin.id,
             "linea_a": linea_a.id, "linea_b": linea_b.id,
+            "linea_global": linea_global.id,
             "nombre_linea_b": linea_b.name,
             "raza_global": raza_global.id, "nombre_raza_global": raza_global.name,
             "fase_global": fase_global.id, "nombre_fase_global": fase_global.name,
@@ -320,13 +363,12 @@ async def test_alta_de_catalogo_de_empresa_ignora_company_id_del_cliente(http_cl
 
 
 # ══════════════════════════════════════════════════════════════════════════════
-#  EXPLOTACIÓN — hoy el defecto existe; se afirma el comportamiento seguro
+#  CONTENCIÓN — `SEC-04-01` · C-1 y C-2 ya aplicadas: el inquilino no escribe el
+#  catálogo global y una raza no cuelga de la línea genética de otra empresa
 # ══════════════════════════════════════════════════════════════════════════════
 
-@pytest.mark.xfail(strict=True,
-                   reason="SEC-04-01: `breeds` es catálogo global y un rol de empresa lo edita")
 async def test_empresa_no_puede_renombrar_raza_global(http_client, esc):
-    """Renombrar la raza compartida cambia lo que ven todas las empresas."""
+    """`C-1`: renombrar la raza compartida cambiaría lo que ven todas las empresas."""
     nuevo = f"{PREFIJO}RENOMBRADA-{uuid.uuid4().hex[:6]}"
 
     r = await http_client.put(f"/api/v1/masters/breeds/{esc['raza_global']}",
@@ -340,10 +382,8 @@ async def test_empresa_no_puede_renombrar_raza_global(http_client, esc):
     assert r.json() == [], "la empresa B ve el nombre nuevo de la raza global"
 
 
-@pytest.mark.xfail(strict=True,
-                   reason="SEC-04-01: `breeds` es catálogo global y un rol de empresa lo da de baja")
 async def test_empresa_no_puede_dar_de_baja_raza_global(http_client, esc):
-    """La baja es lógica (`is_active=False`), y deja sin raza a las demás empresas."""
+    """`C-1`: la baja es lógica (`is_active=False`), y dejaría sin raza a las demás empresas."""
     r = await http_client.delete(f"/api/v1/masters/breeds/{esc['raza_global']}",
                                  headers=_token(esc["actor_a"]))
     assert r.status_code == 403, ("dio de baja la raza global", r.status_code, r.text[:200])
@@ -351,10 +391,8 @@ async def test_empresa_no_puede_dar_de_baja_raza_global(http_client, esc):
                          i=esc["raza_global"]) == 1, "la raza global quedó dada de baja"
 
 
-@pytest.mark.xfail(strict=True,
-                   reason="SEC-04-01: `breeds` no restringe el alta a la autoridad global")
 async def test_empresa_no_puede_crear_raza_global(http_client, esc):
-    """Una raza creada desde A no lleva `company_id` que la acote: la ven todas."""
+    """`C-1`: una raza creada desde A no lleva `company_id` que la acote: la verían todas."""
     nombre = f"{PREFIJO}GLOBAL-AJENA-{uuid.uuid4().hex[:6]}"
 
     r = await http_client.post("/api/v1/masters/breeds", headers=_token(esc["actor_a"]),
@@ -370,11 +408,8 @@ async def test_empresa_no_puede_crear_raza_global(http_client, esc):
 
 
 @pytest.mark.parametrize("metodo", ["put", "delete"])
-@pytest.mark.xfail(strict=True,
-                   reason="SEC-04-01: `productive-phases` es catálogo global y un rol de "
-                          "empresa lo edita y lo da de baja")
 async def test_empresa_no_puede_editar_ni_dar_de_baja_fase_productiva(http_client, esc, metodo):
-    """Las fases productivas son el otro catálogo sin `company_id` del CRUD genérico."""
+    """`C-1`: las fases productivas son el otro catálogo sin `company_id` del CRUD genérico."""
     cabecera = _token(esc["actor_a"])
     url = f"/api/v1/masters/productive-phases/{esc['fase_global']}"
     if metodo == "put":
@@ -386,15 +421,13 @@ async def test_empresa_no_puede_editar_ni_dar_de_baja_fase_productiva(http_clien
     assert r.status_code == 403, (metodo, "sobre la fase global", r.status_code, r.text[:200])
 
 
-@pytest.mark.xfail(strict=True,
-                   reason="SEC-04-01: `MasterService._PADRES_TENANT` no incluye "
-                          "`genetic_line_id`")
 async def test_raza_no_puede_apuntar_a_la_linea_genetica_de_otra_empresa(http_client, esc):
-    """`DEC-14` está pendiente, pero esta pertenencia no depende de ella.
+    """`C-2`: colgar una raza de la línea genética de otra empresa es escritura entre inquilinos.
 
-    Colgar una raza de la línea genética de otra empresa es la misma escritura entre
-    inquilinos que `R-59` prohíbe para granja y planta: `_verificar_padres` solo mira
-    `farm_id` y `hatchery_id`.
+    Es la misma clase de escritura que `R-59` prohíbe para granja y planta, y no depende de
+    `DEC-14`. Para un rol de inquilino la negativa llega antes por `C-1` (`403`: el catálogo
+    es global), así que el contrato de la línea genética se fija además con la autoridad
+    global, que sí puede escribir razas — `test_autoridad_global_con_empresa_*`.
     """
     nombre = f"{PREFIJO}RAZA-LINEA-B-{uuid.uuid4().hex[:6]}"
 
@@ -403,4 +436,134 @@ async def test_raza_no_puede_apuntar_a_la_linea_genetica_de_otra_empresa(http_cl
     assert r.status_code in (400, 403, 404, 422), (
         "se creó una raza apuntando a la línea genética de la empresa B",
         r.status_code, r.text[:200])
+    assert await _cuenta(esc, "SELECT count(*) FROM breeds WHERE name = :n", n=nombre) == 0, (
+        "la raza quedó creada apuntando a la línea genética de la empresa B")
+
+
+# ══════════════════════════════════════════════════════════════════════════════
+#  CONTROL POSITIVO — la autoridad global administra; la empresa sigue leyendo
+# ══════════════════════════════════════════════════════════════════════════════
+
+@pytest.mark.parametrize("entidad", IDS_GLOBALES)
+async def test_autoridad_global_administra_el_catalogo_global(http_client, esc, entidad):
+    """`C-1` no es un cierre del catálogo: la autoridad global lo crea, lo renombra y lo da de baja.
+
+    El alta se hace **sin empresa seleccionada**: `Breed` y `ProductivePhase` no declaran
+    `company_id`, así que la autoridad global no necesita situarse en una (`OD-14.a`). La
+    edición y la baja sí se hacen con la empresa A seleccionada (`switch-company` / claim del
+    token, `OD-14.b`) porque el filtro genérico de inquilino es fail-closed para un actor sin
+    empresa efectiva (`OD-14.d`, `R-116`) y la fila no se abre por identificador sin contexto;
+    el catálogo no tiene `company_id`, así que el filtro no acota nada una vez hay empresa.
+    """
+    tabla, _ = CATALOGOS_GLOBALES[entidad]
+
+    r = await http_client.post(f"/api/v1/masters/{entidad}", headers=_token(esc["super"]),
+                               json=_cuerpo_nuevo(entidad))
+    assert r.status_code == 201, ("alta global", r.status_code, r.text[:200])
+    creada = r.json()["id"]
+    assert await _cuenta(esc, f"SELECT count(*) FROM {tabla} WHERE id = :i AND is_active",
+                         i=creada) == 1, "la autoridad global no pudo crear el catálogo global"
+
+    cabecera = _token(esc["super"], esc["a"])
+    nuevo = f"{PREFIJO}RENOMBRADA-{uuid.uuid4().hex[:6]}"
+    r = await http_client.put(f"/api/v1/masters/{entidad}/{creada}", headers=cabecera,
+                              json={"name": nuevo})
+    assert r.status_code == 200, ("renombrada global", r.status_code, r.text[:200])
+    assert await _valor(esc, f"SELECT name FROM {tabla} WHERE id = :i", i=creada) == nuevo, (
+        "la autoridad global no pudo renombrar el catálogo global")
+
+    r = await http_client.delete(f"/api/v1/masters/{entidad}/{creada}", headers=cabecera)
+    assert r.status_code == 204, ("baja global", r.status_code, r.text[:200])
+    assert await _cuenta(
+        esc, f"SELECT count(*) FROM {tabla} WHERE id = :i AND NOT is_active", i=creada) == 1, (
+        "la baja de la autoridad global no dejó la fila inactiva")
+
+
+@pytest.mark.parametrize("entidad", IDS_GLOBALES)
+async def test_empresa_sigue_leyendo_el_catalogo_global(http_client, esc, entidad):
+    """`C-1` acota la **escritura**: lista y detalle del catálogo global siguen abiertos a A."""
+    cabecera = _token(esc["actor_a"])
+    id_global = esc[CATALOGOS_GLOBALES[entidad][1]]
+    nombre = esc[NOMBRES_GLOBALES[entidad]]
+
+    r = await http_client.get(f"/api/v1/masters/{entidad}",
+                              params={"limit": 100, "search": nombre}, headers=cabecera)
+    assert r.status_code == 200, ("listado global", r.status_code, r.text[:200])
+    assert id_global in {i["id"] for i in r.json()}, (
+        f"la empresa A dejó de ver el catálogo global '{entidad}': {r.text[:200]}")
+
+    r = await http_client.get(f"/api/v1/masters/{entidad}/{id_global}", headers=cabecera)
+    assert r.status_code == 200, ("detalle global", r.status_code, r.text[:200])
+    assert r.json()["id"] == id_global and r.json()["name"] == nombre, r.text[:200]
+
+
+async def test_autoridad_global_con_empresa_acepta_la_linea_genetica_propia(http_client, esc):
+    """`C-2` · control positivo: con la empresa A seleccionada, la línea de A se acepta.
+
+    La autoridad global es la única que hoy escribe razas (`C-1`), así que es quien fija el
+    contrato de `genetic_line_id` en su mitad legítima.
+    """
+    cabecera = _token(esc["super"], esc["a"])
+    nombre = f"{PREFIJO}RAZA-LINEA-A-{uuid.uuid4().hex[:6]}"
+
+    r = await http_client.post("/api/v1/masters/breeds", headers=cabecera,
+                               json={"name": nombre, "genetic_line_id": esc["linea_a"]})
+    assert r.status_code == 201, ("línea genética de la empresa del actor",
+                                  r.status_code, r.text[:200])
+    assert await _cuenta(
+        esc, "SELECT count(*) FROM breeds WHERE name = :n AND genetic_line_id = :l",
+        n=nombre, l=esc["linea_a"]) == 1, "la raza no quedó ligada a la línea genética de A"
+
+
+async def test_autoridad_global_con_empresa_rechaza_la_linea_genetica_ajena(http_client, esc):
+    """`C-2`: con la empresa A seleccionada, la línea de B es inexistente (`BR-07`, `400`).
+
+    En el alta y en la edición: el `PUT` tampoco puede mover una raza a la línea de otra
+    empresa. La fila no se crea ni cambia.
+    """
+    cabecera = _token(esc["super"], esc["a"])
+    nombre = f"{PREFIJO}RAZA-LINEA-B-{uuid.uuid4().hex[:6]}"
+
+    r = await http_client.post("/api/v1/masters/breeds", headers=cabecera,
+                               json={"name": nombre, "genetic_line_id": esc["linea_b"]})
+    assert r.status_code == 400, ("alta con la línea genética de la empresa B",
+                                  r.status_code, r.text[:200])
+    assert r.json().get("rule") == "BR-07", r.text[:200]
+    assert await _cuenta(esc, "SELECT count(*) FROM breeds WHERE name = :n", n=nombre) == 0, (
+        "se creó una raza apuntando a la línea genética de la empresa B")
+
+    r = await http_client.put(f"/api/v1/masters/breeds/{esc['raza_global']}", headers=cabecera,
+                              json={"genetic_line_id": esc["linea_b"]})
+    assert r.status_code == 400, ("edición con la línea genética de la empresa B",
+                                  r.status_code, r.text[:200])
+    assert r.json().get("rule") == "BR-07", r.text[:200]
+    assert await _valor(esc, "SELECT genetic_line_id FROM breeds WHERE id = :i",
+                        i=esc["raza_global"]) is None, (
+        "la raza global quedó apuntando a la línea genética de la empresa B")
+
+
+async def test_autoridad_global_sin_empresa_solo_usa_lineas_de_plataforma(http_client, esc):
+    """`OD-14.d`: la autoridad global **sin** empresa efectiva no obtiene «todas».
+
+    Solo puede colgar la raza de una línea de plataforma (`company_id NULL`); la de una
+    empresa —propia o ajena, sin contexto no hay «propia»— se comporta como inexistente.
+    """
+    cabecera = _token(esc["super"])
+    nombre_ok = f"{PREFIJO}RAZA-LINEA-G-{uuid.uuid4().hex[:6]}"
+
+    r = await http_client.post("/api/v1/masters/breeds", headers=cabecera,
+                               json={"name": nombre_ok, "genetic_line_id": esc["linea_global"]})
+    assert r.status_code == 201, ("línea genética de plataforma",
+                                  r.status_code, r.text[:200])
+    assert await _cuenta(
+        esc, "SELECT count(*) FROM breeds WHERE name = :n AND genetic_line_id = :l",
+        n=nombre_ok, l=esc["linea_global"]) == 1, "la raza no quedó ligada a la línea compartida"
+
+    nombre_ko = f"{PREFIJO}RAZA-LINEA-SIN-{uuid.uuid4().hex[:6]}"
+    r = await http_client.post("/api/v1/masters/breeds", headers=cabecera,
+                               json={"name": nombre_ko, "genetic_line_id": esc["linea_a"]})
+    assert r.status_code == 400, ("autoridad global sin empresa sobre la línea de A",
+                                  r.status_code, r.text[:200])
+    assert await _cuenta(esc, "SELECT count(*) FROM breeds WHERE name = :n", n=nombre_ko) == 0, (
+        "la autoridad global sin empresa creó una raza sobre la línea de una empresa")
 
