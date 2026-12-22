@@ -22,12 +22,12 @@ No se atribuye a DNS, ni a un certificado caducado, ni a un servidor TLS equivoc
 
 Verificado en el registro público de imágenes, leyendo la etiqueta OCI de cada imagen:
 
-| Imagen | Etiqueta `:dev` | Etiqueta `sha-9885c21` | Revisión declarada |
+| Imagen | Etiqueta `:dev` | Etiqueta `sha-ab35aeb` | Revisión declarada |
 |---|---|---|---|
-| `dvconsultores/globalavicola-backend` | digest `d46545740392…` | mismo digest | `org.opencontainers.image.revision = 9885c211f30b94ad9b2851202fcdb711d2b0ae07` |
-| `dvconsultores/globalavicola-frontend` | digest `334f8c29537d…` | mismo digest | `org.opencontainers.image.revision = 9885c211f30b94ad9b2851202fcdb711d2b0ae07` |
+| `dvconsultores/globalavicola-backend` | digest `e180b51d19b9…` | mismo digest | `org.opencontainers.image.revision = ab35aeb4ed2cf4e82d251a5d66b6c1f848a6c0ae` |
+| `dvconsultores/globalavicola-frontend` | digest `b9a3b8f0d243…` | mismo digest | `org.opencontainers.image.revision = ab35aeb4ed2cf4e82d251a5d66b6c1f848a6c0ae` |
 
-`ORIGIN_DEVELOP_SHA = 9885c211…` coincide con la revisión de **ambas** imágenes `:dev`: la paridad del **artefacto** está demostrada. La paridad del **ambiente** (`UAT_BACKEND_SHA`, `UAT_FRONTEND_SHA`) **no se puede demostrar** mientras el ambiente no responda. El commit posterior `fc65d1f` solo agrega pruebas y documentación (no toca `backend/**` ni `frontend/**` de producto), por lo que no exige imagen nueva.
+`ORIGIN_DEVELOP_SHA = ab35aeb4…` coincide con la revisión de **ambas** imágenes `:dev`: la paridad del **artefacto** está demostrada (verificado el 22-12-2026 a las 13:07 UTC). El flujo de publicación **no tiene filtro de rutas** (SPEC 017 D-C3): cada push a `develop` reconstruye `:dev` con el SHA de ese commit; por eso, al publicar los commits de pruebas y documentación de esta tarea, `:dev` pasó de `9885c211…` a `ab35aeb4…`. **El código de producto es idéntico** (los commits `fc65d1f` y `ab35aeb` solo agregan pruebas y documentación); la imagen anterior sigue disponible con la etiqueta `sha-9885c21`. La paridad del **ambiente** (`UAT_BACKEND_SHA`, `UAT_FRONTEND_SHA`) **no se puede demostrar** mientras el ambiente no responda. El SHA esperado es siempre el de `origin/develop` en el momento de la verificación.
 
 ## 3. Instrucción exacta para el administrador (actualiza la del 14-12-2026)
 
@@ -41,7 +41,7 @@ curl -s http://localhost:8002/api/v1/version
 curl -s http://localhost:3005/version.json
 ```
 
-`3005` y `8002` son los puertos por defecto de `docker-compose.yml`; si el `.env` del servidor define `FRONTEND_PORT` o `BACKEND_PORT`, use esos. Anote las respuestas. Esperado: `"environment":"development"` y `git_sha` `9885c211…` en ambos.
+`3005` y `8002` son los puertos por defecto de `docker-compose.yml`; si el `.env` del servidor define `FRONTEND_PORT` o `BACKEND_PORT`, use esos. Anote las respuestas. Esperado: `"environment":"development"` y el mismo `git_sha` en ambos, igual al de `origin/develop` (al 22-12-2026, `ab35aeb4…`; el código de producto es el mismo que el de `9885c211…`).
 
 **2 · Respaldar:** los volúmenes de datos de Nginx Proxy Manager antes de editarlo; y la base de pruebas solo si la versión del paso 1 es anterior a `28fa481` o no responde (el backend aplica migraciones pendientes al arrancar).
 
@@ -57,7 +57,7 @@ curl -s http://localhost:3005/version.json
 
 Basta **una** entrada: el frontend reenvía `/api/` al backend y admite adjuntos de hasta 12 MB.
 
-**4 · Actualizar contenedores, solo si el paso 1 muestra caídos o una versión distinta de `9885c211`:**
+**4 · Actualizar contenedores, solo si el paso 1 muestra caídos o una versión distinta de la de `origin/develop`:**
 
 ```bash
 docker compose -f docker-compose.yml -f docker-compose.develop.yml pull

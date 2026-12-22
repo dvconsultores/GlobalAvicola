@@ -53,8 +53,8 @@ ADMIN_ACTION_REQUIRED = YES → UAT_DIAGNOSTICO_Y_RECUPERACION.md, sección 3
 ```text
 UAT_BACKEND_SHA = NOT_REACHABLE
 UAT_FRONTEND_SHA = NOT_REACHABLE
-ORIGIN_DEVELOP_SHA = 9885c211f30b94ad9b2851202fcdb711d2b0ae07
-ARTIFACT_PARITY (imágenes :dev publicadas) = PASS (ambas declaran 9885c211…)
+ORIGIN_DEVELOP_SHA = ab35aeb4ed2cf4e82d251a5d66b6c1f848a6c0ae (commit de documentación publicado; el producto es idéntico a 9885c211)
+ARTIFACT_PARITY (imágenes :dev publicadas) = PASS (ambas declaran ab35aeb4…, verificado 22-12-2026 13:07 UTC; la etiqueta sha-9885c21 sigue disponible)
 DEPLOYMENT_PARITY = NOT_PROVEN
 PUBLIC_CONTENT_VERIFICATION = NOT_PERFORMED (bloqueada por la infraestructura)
 ```
