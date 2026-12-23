@@ -1,15 +1,15 @@
 # DEC-14 · SEC-04-01 — Razas y catálogos globales de plataforma
 
-**Fecha:** 22-12-2026 · **Tarea:** GA-OWNER-DOMAIN-DECISIONS-SEC04-UAT-ENABLEMENT-05 · **Base:** `develop` `8e6070b` (pruebas en `543d833`) · **Estado:** `SEC04_01 = OPEN` · `DEC14 = PENDING_OWNER_DECISION`
+**Fecha:** 22-12-2026 · **Tarea:** GA-OWNER-DOMAIN-DECISIONS-SEC04-UAT-ENABLEMENT-05 · **Base:** `develop` `8e6070b` (pruebas en `543d833`; contención en `c5685c7`, pruebas y evidencia en `af0a403`) · **Estado:** `SEC04_01 = CONTAINED (C-1/C-2 aplicadas, DEC-14 pendiente)` · `DEC14 = PENDING_OWNER_DECISION`
 
-> Ninguna regla de este documento está ratificada ni implementada. No se modificó código de producto, ni base de datos, ni producción. Lo que se pide a la propietaria es una decisión de dominio; lo que se pide como autorización separada es una contención de seguridad mínima.
+> Ninguna regla de dominio de este documento está ratificada. **La contención C-1 y C-2 sí fue autorizada por la propietaria el 22-12-2026 y está aplicada en `develop`** (sección 6). No se tocó la base de datos ni producción; no hay migraciones ni cambio de esquema. El resto (modelo definitivo A/B/C, C-3 y el seguimiento en frontend) sigue pendiente.
 
 ## 1. Resumen para la propietaria
 
 - **Qué pasa hoy.** Las razas (por ejemplo «Ross 308») y las fases productivas son catálogos **compartidos por todas las empresas**: no pertenecen a ninguna. Pero el sistema trata su edición como la de cualquier otro maestro: **cualquier rol de empresa con permiso de maestros puede crear, renombrar o dar de baja una raza o una fase y el cambio lo ven todas las empresas**.
 - **Qué NO pasa.** No se encontró lectura de datos sensibles de otra empresa por esta vía: lo único que viaja es el número de la línea genética a la que está ligada una raza. Las líneas genéticas, proveedores, vacunas, granjas, etc. sí están aislados (matriz de 86 casos en verde).
 - **Gravedad.** **Alta en integridad y disponibilidad entre empresas** (escritura sobre un dato que usan todas); **baja en confidencialidad**. Exige estar autenticado y tener un rol con permiso de maestros: no es explotable de forma anónima. No hay evidencia de que haya ocurrido.
-- **Qué se necesita.** (1) Una decisión de dominio (DEC-14): ¿las razas son solo de plataforma, o cada empresa puede tener las suyas? (2) Autorización para una **contención mínima** que no espere a esa decisión (sección 6).
+- **Qué se necesita.** (1) Una decisión de dominio (DEC-14): ¿las razas son solo de plataforma, o cada empresa puede tener las suyas? (2) Autorización para una **contención mínima** que no espere a esa decisión (sección 6) — **ya autorizada y aplicada el 22-12-2026**.
 
 ## 2. Qué se investigó y qué se encontró (con evidencia)
 
@@ -17,17 +17,17 @@
 |---|---|---|
 | 1 | ¿Es un catálogo global del sistema? | **Por diseño, sí**, pero la documentación se contradice. `audit/remediation/TENANT_RESOURCE_CLASSIFICATION.md` lo lista como `GLOBAL` («la raza Ross 308 es la misma para todos», sin filtro por empresa) y la guía de `verificar_catalogos_del_evento` (`backend/app/tenancy.py`) lo repite; la misma tabla lo clasifica también como «TENANT derivado vía genetic_lines». |
 | 2 | ¿Existen razas específicas por empresa? | **No hay columna de empresa en razas** (`Breed` en `backend/app/masters/models.py` no tiene `company_id`). La única pertenencia posible es indirecta: `genetic_line_id` (opcional) hacia una línea genética, y las líneas sí tienen `company_id`. |
-| 3 | ¿Cómo se relacionan con líneas genéticas y lotes? | `breeds.genetic_line_id` es opcional; `lots.breed_id` es una clave foránea opcional hacia razas. **El alta de lote no valida `breed_id`** (existencia, actividad ni dueño): `backend/app/lots/service.py` lo pasa tal cual, mientras que sí valida la línea genética. Lotes de varias empresas pueden apuntar a la misma raza. |
-| 4 | ¿Quién puede crear, editar, desactivar o consultar? | El CRUD genérico (`register_crud`, `backend/app/masters/router.py`) exige solo `masters:read` / `create` / `update` / `delete`. No distingue autoridad global de empresa. Los roles de operación sembrados solo traen `masters:read`, pero los roles de empresa son configurables y `masters` es un módulo del catálogo: **un administrador de empresa que concede `masters:update` para que se editen granjas o galpones concede, sin saberlo, la edición de razas y fases de todo el sistema**. |
+| 3 | ¿Cómo se relacionan con líneas genéticas y lotes? | `breeds.genetic_line_id` es opcional; `lots.breed_id` es una clave foránea opcional hacia razas. **El alta de lote no valida `breed_id`** (existencia, actividad ni dueño): `backend/app/lots/service.py` lo pasa tal cual, mientras que sí valida la línea genética (sigue igual: C-3 no aplicada). Lotes de varias empresas pueden apuntar a la misma raza. |
+| 4 | ¿Quién puede crear, editar, desactivar o consultar? | El CRUD genérico (`register_crud`, `backend/app/masters/router.py`) exige solo `masters:read` / `create` / `update` / `delete`. No distingue autoridad global de empresa. Los roles de operación sembrados solo traen `masters:read`, pero los roles de empresa son configurables y `masters` es un módulo del catálogo: **un administrador de empresa que concede `masters:update` para que se editen granjas o galpones concedía, sin saberlo, la edición de razas y fases de todo el sistema** (cerrado por C-1 el 22-12-2026: `breeds` y `productive_phases` exigen autoridad global). |
 | 5 | ¿Qué ocurre con modificaciones que afectan lotes de varias empresas? | Renombrar una raza cambia lo que ven todas. La baja es lógica (`is_active=false`) y **el listado genérico no filtra por activo**, de modo que una raza dada de baja sigue apareciendo; la baja no avisa ni bloquea a las empresas que la usan. Cada escritura deja asiento de auditoría con la empresa del actor (`MasterService._auditar`), de modo que se puede reconstruir quién cambió qué. |
 | 6 | ¿Existen autorizaciones globales diferenciadas? | **No para maestros.** Solo existe el comodín `("*","all")` en un rol de sistema (autoridad global). No hay un permiso especializado del tipo «administrar catálogos de plataforma». |
-| 7 | ¿La interfaz y la API aplican los mismos permisos? | Sí, los mismos genéricos. La pantalla de maestros (`frontend/src/App.tsx`, entradas `breeds` y `productive-phases`) los trata como cualquier otro maestro editable; ninguna capa los trata como «de plataforma». |
+| 7 | ¿La interfaz y la API aplican los mismos permisos? | Sí, los mismos genéricos. La pantalla de maestros (`frontend/src/App.tsx`, entradas `breeds` y `productive-phases`) los trata como cualquier otro maestro editable; **tras C-1 la API ya los reserva a la autoridad global, pero la interfaz sigue mostrándolos editables** (el usuario de empresa recibe `403` al guardar): seguimiento pendiente en frontend. |
 
 ## 3. Explotación demostrada (pruebas ejecutables, `backend/tests/test_sec04_01_shared_catalogs_05.py`)
 
-Seis casos de **control** pasan hoy (un rol de solo lectura recibe 403 al escribir; ambas empresas ven la raza global; las líneas genéticas ajenas dan 404 en detalle, edición y baja; los catálogos de empresa ajenos dan 404; el alta ignora un `company_id` ajeno). Seis casos de **explotación** están marcados `xfail` estricto y **fallan hoy** (resultado observado con `--runxfail`):
+Seis casos de **control** pasaban ya (un rol de solo lectura recibe 403 al escribir; ambas empresas ven la raza global; las líneas genéticas ajenas dan 404 en detalle, edición y baja; los catálogos de empresa ajenos dan 404; el alta ignora un `company_id` ajeno). Seis casos de **explotación** estaban marcados `xfail` estricto y **fallaban** (resultado observado con `--runxfail`):
 
-| Acción desde un rol de la empresa A | Resultado hoy | Resultado esperado |
+| Acción desde un rol de la empresa A | Resultado antes de la contención | Resultado esperado |
 |---|---|---|
 | Renombrar una raza compartida | `200`, y la empresa B ve el nombre nuevo | `403` |
 | Dar de baja una raza compartida | `204` | `403` |
@@ -36,11 +36,11 @@ Seis casos de **control** pasan hoy (un rol de solo lectura recibe 403 al escrib
 | Dar de baja una fase productiva | `204` | `403` |
 | Crear una raza colgada de la línea genética de B | `201` | rechazo |
 
-Al aplicar la contención, esos seis casos pasarán de «falla esperada» a «pasa» y la prueba obligará a retirar la marca `xfail`.
+**Estado tras la contención (22-12-2026).** Los seis casos de explotación **pasan** con la marca `xfail` retirada: la suite `backend/tests/test_sec04_01_shared_catalogs_05.py` tiene **23 casos, todos en verde y sin `xfail`** (commit `af0a403`). La matriz de 14 catálogos de empresa sigue en 86 casos en verde, la mutación sobre `masters/service.py` da 8 de 8 KILLED y los 14 archivos de aislamiento y maestros quedan en verde. La lectura no cambia: ambas empresas siguen viendo razas y fases.
 
 ## 4. Clasificación
 
-`SEC04_01_CLASSIFICATION = ALTA (integridad y disponibilidad entre empresas) · BAJA (confidencialidad)` · `GLOBAL_OR_TENANT_CATALOG = GLOBAL por diseño documentado, tratado como de empresa por el código de escritura` · `CROSS_TENANT_READ = PERMITIDA por diseño (catálogo compartido), sin datos sensibles` · `CROSS_TENANT_WRITE = EXPLOTABLE (demostrada)`.
+`SEC04_01_CLASSIFICATION = ALTA (integridad y disponibilidad entre empresas) · BAJA (confidencialidad)` · `GLOBAL_OR_TENANT_CATALOG = GLOBAL por diseño documentado, tratado como de empresa por el código de escritura hasta la contención` · `CROSS_TENANT_READ = PERMITIDA por diseño (catálogo compartido), sin datos sensibles` · `CROSS_TENANT_WRITE = EXPLOTABLE (demostrada) y CERRADA por C-1/C-2 desde el 22-12-2026 (commit c5685c7)` · `SEC04_01 = CONTAINED (C-1/C-2 aplicadas, DEC-14 pendiente)`.
 
 Alcance afectado: `breeds` y `productive_phases`. Otros catálogos sin `company_id` no se encontraron en el CRUD genérico; los 14 catálogos con empresa pasan la matriz.
 
@@ -52,19 +52,19 @@ Alcance afectado: `breeds` y `productive_phases`. Otros catálogos sin `company_
 
 **C) Híbrida: base de plataforma más razas propias (recomendada si las empresas necesitan razas propias).** Una columna de empresa opcional: vacía = raza de plataforma (solo lectura para las empresas, la administra la autoridad global); con valor = raza de esa empresa (la administra su empresa). Es el mismo patrón que ya usan las causas de mortalidad y de descarte (`SPEC 020 §6`, `RR-32`). *Migración aditiva sin relleno obligatorio:* todas las razas existentes quedan como de plataforma, que es lo que ven hoy todas las empresas. Riesgo: hay que definir quién puede crear razas de plataforma y cómo se evita el duplicado con razas propias.
 
-**Recomendación.** Aplicar primero la contención de la sección 6 (vale para A, B y C). Después, **A si ninguna empresa necesita razas propias; C si alguna sí**. B se desaconseja por la duplicación. La decisión es de la propietaria; esta recomendación no es una aprobación.
+**Recomendación.** Aplicar primero la contención de la sección 6 (vale para A, B y C) — **ya aplicada el 22-12-2026**. Después, **A si ninguna empresa necesita razas propias; C si alguna sí**. B se desaconseja por la duplicación. La decisión es de la propietaria; esta recomendación no es una aprobación.
 
 **Las fases productivas** son un invariante del dominio (clasificadas `GLOBAL / PLATAFORMA`): se recomienda que sigan siendo de plataforma en cualquier alternativa.
 
-## 6. Contención mínima autorizable (NO aplicada)
+## 6. Contención mínima (C-1 y C-2 APLICADAS; C-3 pendiente)
 
-Se pide autorización expresa de la propietaria porque la primera medida **quita a los roles de empresa la posibilidad de crear o editar razas y fases**.
+La contención requería autorización expresa de la propietaria porque la primera medida **quita a los roles de empresa la posibilidad de crear o editar razas y fases**. **Fue autorizada y aplicada el 22-12-2026 en `develop`** (implementación `c5685c793947c4f12d3fad4ef1e4eb62a49cc897`; pruebas y evidencia `af0a403210d15953a243cce75bec80ee8bec8423`).
 
-- **C-1 · Escritura reservada a la autoridad global.** En el CRUD genérico, alta, edición y baja de `breeds` y `productive_phases` exigen autoridad global (`403` para un rol de empresa); la lectura no cambia. Sin migración. Cinco de los seis casos `xfail` pasan a verde y se les retira la marca. Impacto: si hoy una empresa crea razas desde la pantalla, deja de poder hacerlo hasta que se ratifique A o C.
-- **C-2 · Pertenencia de la línea genética.** Una raza solo puede colgarse de una línea genética visible para el actor (propia o compartida), con el mismo detalle neutro `BR-07` («no encontrado») que ya usan líneas, áreas y galpones. Sin migración. Corrige el sexto caso, que es un defecto de aislamiento **independiente** de la decisión de dominio.
-- **C-3 (menor, opcional).** Que el alta de lote valide `breed_id` (existencia y no inactiva) con el mismo mensaje neutro. Se anota como mejora; no se pide ahora.
+- **C-1 · APLICADA · Escritura reservada a la autoridad global.** En `backend/app/masters/service.py`, la constante `_CATALOGOS_SOLO_AUTORIDAD_GLOBAL` `{breeds, productive_phases}` y `_exigir_autoridad_global()` devuelven `403` en alta, edición y baja si el actor no es autoridad global, **antes** de resolver la fila; la lectura no cambia. Sin migración. Los casos correspondientes pasan a verde con el `xfail` retirado. Impacto vigente: un rol de empresa que antes editaba razas o fases ahora recibe `403`; la interfaz (`frontend/src/App.tsx`) sigue mostrando esas pantallas como editables, así que el usuario verá el `403` al guardar (**seguimiento pendiente de ocultar o desactivar la edición en frontend**, no implementado, requiere confirmación de alcance).
+- **C-2 · APLICADA · Pertenencia de la línea genética.** `_verificar_linea_genetica` valida, para razas, que la línea genética sea visible para el actor mediante `verificar_catalogo_de_empresa`, con el mismo detalle neutro `BR-07` («no encontrado») que ya usan líneas, áreas y galpones. Sin migración. Corrige el defecto de aislamiento **independiente** de la decisión de dominio. **Limitación conocida (OD-14.d):** la autoridad global sin empresa seleccionada solo admite líneas de plataforma; y sin empresa seleccionada puede crear razas y fases, pero un `PUT`/`DELETE` le responde `404` por el filtro de inquilino *fail-closed* preexistente.
+- **C-3 · NO aplicada / pendiente (menor, opcional).** Que el alta de lote valide `breed_id` (existencia y no inactiva) con el mismo mensaje neutro. Sigue anotada como mejora; no se pidió y no se implementó.
 
-Cómo se verifica: retirar los `xfail`, ejecutar los doce casos de `test_sec04_01_shared_catalogs_05.py` y la matriz de 86 casos, regresión de los nueve archivos de aislamiento, y sensibilidad por mutación (quitar el guardián de escritura debe matar al menos cinco casos). Se publica solo en `develop`.
+Cómo se verificó: `xfail` retirados, `test_sec04_01_shared_catalogs_05.py` con **23 casos en verde y sin `xfail`**, matriz de 14 catálogos con 86 casos en verde, mutación sobre `masters/service.py` con **8 de 8 KILLED** (M5 se cerró con una prueba de `403` sobre un id inexistente) y 14 archivos de aislamiento y maestros en verde. Se publicó solo en `develop`. La regresión completa del backend está en curso (`S8-regresion-completa-c1c2.log`).
 
 ## 7. Qué debe comprobarse en la base real (consulta de solo lectura; no se tiene acceso desde esta tarea)
 
@@ -78,8 +78,8 @@ Lo ejecuta el administrador con una cuenta de lectura y devuelve solo recuentos,
 
 | Pregunta | Opciones | Su respuesta |
 |---|---|---|
-| ¿Autoriza la contención C-1 y C-2 ahora? | Sí / Sí solo C-2 / No | ☐ |
+| ¿Autoriza la contención C-1 y C-2 ahora? | Sí / Sí solo C-2 / No | ☑ **Sí** — autorizada y aplicada el 22-12-2026 (`c5685c7`, pruebas `af0a403`) |
 | ¿Pueden las empresas tener razas propias? | No (→ A) / Sí (→ C) / Aún no se sabe (consultar sección 7) | ☐ |
 | ¿Las fases productivas siguen siendo solo de plataforma? | Sí (recomendado) / No | ☐ |
 
-Mientras no responda, `SEC04_01` permanece `OPEN`; si autoriza la contención y se aplica con pruebas, pasa a `CONTAINED`; solo `CLOSED` cuando se implemente el modelo ratificado.
+`SEC04_01` está `CONTAINED` desde la aplicación de C-1 y C-2 con pruebas; pasa a `CLOSED` solo cuando se ratifique e implemente el modelo definitivo (A, B o C). El modelo definitivo sigue **pendiente de ratificación**.

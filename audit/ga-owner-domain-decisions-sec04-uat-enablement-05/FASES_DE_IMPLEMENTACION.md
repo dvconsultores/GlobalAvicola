@@ -3,11 +3,13 @@
 **Fecha:** 22-12-2026 · **Tarea:** GA-OWNER-DOMAIN-DECISIONS-SEC04-UAT-ENABLEMENT-05 · **Base:** `develop` `8e6070b`
 
 > Ninguna fase se ejecuta sin la ratificación de las decisiones que la preceden. **Una migración por entidad:** no hay migración conjunta. Cada fase es una SPEC con su regresión, mutaciones y certificación, y se publica solo en `develop` (sin PR, sin tocar `main`, sin producción).
+>
+> **Excepción ya ejecutada:** la fase **D0 (contención SEC-04-01 C-1/C-2) está COMPLETADA** el 22-12-2026 por autorización expresa de la propietaria (no exige el modelo definitivo): implementación `c5685c7`, pruebas y evidencia `af0a403`. Todas las demás fases siguen sin ejecutar.
 
 ## Orden y dependencias
 
 ```
-D-contención (si se autoriza)  ── independiente, puede ir primero
+D0-contención C-1/C-2          ── COMPLETADA el 22-12-2026 (c5685c7, pruebas af0a403)
 B1  DEC-12, DEC-09, DEC-04     ── sin migración, sin dependencias
 A1  DEC-08 + DEC-13            ── migración 1: lots.hatchery_id
 A2  DEC-11 → DEC-10            ── migración 2: operational_events.destination_hatchery_id
@@ -83,13 +85,18 @@ A1 y A2 son independientes entre sí y se publican por separado. Guardas del arn
 
 ## Fase D — seguridad de catálogos (DEC-14)
 
-### D0 · Contención (si la propietaria la autoriza; puede ir antes que cualquier otra fase)
+### D0 · Contención — COMPLETADA (22-12-2026)
+- **ESTADO:** `COMPLETADA` · C-1 y C-2 autorizadas por la propietaria y aplicadas en `develop`. `IMPLEMENTATION_SHA = c5685c793947c4f12d3fad4ef1e4eb62a49cc897`, `TEST_EVIDENCE_SHA = af0a403210d15953a243cce75bec80ee8bec8423`. C-3 (validar `breed_id` en el alta de lote) **NO aplicada / pendiente**. DEC-14 (modelo definitivo A/B/C) sigue pendiente de ratificación.
+- **RESULTADO:** `PRODUCT_CODE_CHANGED = YES` solo en `backend/app/masters/service.py` (`_CATALOGOS_SOLO_AUTORIDAD_GLOBAL` `{breeds, productive_phases}`, `_exigir_autoridad_global()` con `403` antes de resolver la fila, `_verificar_linea_genetica` vía `verificar_catalogo_de_empresa`); `NEW_MIGRATIONS = 0`; la lectura no cambia (ambas empresas siguen viendo razas y fases). La autoridad global sin empresa solo admite líneas de plataforma y un `PUT`/`DELETE` le da `404` por el filtro de inquilino *fail-closed* preexistente (OD-14.d).
+- **PENDIENTE DE D0:** ocultar o desactivar en frontend la edición de razas y fases para roles de empresa (no implementado; requiere confirmación de alcance); C-3; y la ratificación de DEC-14, que abre D1.
+
+#### Plan original de D0 (queda como referencia de lo previsto; el `router.py` y el frontend no se tocaron)
 - **PRECONDITIONS:** autorización expresa de C-1 y/o C-2 (`DEC14_RAZAS_Y_CATALOGOS_GLOBALES.md` §6); consulta de impacto a la base real (qué roles de empresa tienen `masters` de escritura y qué razas crearon).
 - **OWNER_DECISIONS:** autorización de la contención (no exige el modelo definitivo).
 - **FILES:** `backend/app/masters/router.py`, `backend/app/masters/service.py`, retirar los `xfail` de `backend/tests/test_sec04_01_shared_catalogs_05.py`; frontend: ocultar acciones de edición en razas y fases para roles de empresa.
 - **SCHEMA_IMPACT / MIGRATIONS:** ninguno.
 - **HISTORICAL_COMPATIBILITY:** las razas y fases existentes no cambian.
-- **TESTS:** los 12 casos de `test_sec04_01_shared_catalogs_05.py` en verde sin `xfail`; matriz de 86 casos; los nueve archivos de aislamiento; autoridad global sí puede escribir.
+- **TESTS:** los 12 casos de `test_sec04_01_shared_catalogs_05.py` en verde sin `xfail`; matriz de 86 casos; los nueve archivos de aislamiento; autoridad global sí puede escribir. *(Previsión original; lo ejecutado fue más amplio: 23 casos en verde sin `xfail`, 86 casos de matriz, 8/8 mutantes KILLED y 14 archivos de aislamiento y maestros en verde — ver `TASK_CLOSURE_REPORT.md`.)*
 - **E2E:** pantalla de maestros con un rol de empresa (sin edición de razas) y con autoridad global.
 - **MUTATION:** quitar el guardián de escritura; quitar la verificación de línea genética. Deben morir al menos cinco casos.
 - **RELEASE_GATES:** los de A1 (regresión focalizada bastaría si solo cambia `masters`; la decide la SPEC).
