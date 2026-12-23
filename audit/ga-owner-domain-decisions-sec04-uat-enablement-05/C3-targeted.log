@@ -1,0 +1,356 @@
+================================================================================
+SEC-04-01 · C-3 — la raza (`breed_id`) del lote se valida al crear y al cambiar
+================================================================================
+Rama: develop (sin commit, sin push)
+Alcance: backend/app/lots/service.py  +  backend/tests/test_sec04_01_c3_lot_breed_05.py
+arnés: bash backend/scripts/run_tests.sh <archivo>   (uno a uno, nunca en paralelo)
+Salidas saneadas: DSN y JWT redactados. Sin frontend, sin migraciones, sin workflows.
+
+Contrato aplicado (mismo que R-203 / GA-FE-06-A / OD-21):
+  id inexistente        -> 400  BusinessRuleViolation("Raza no encontrado", "BR-07")
+  raza dada de baja     -> 400  BusinessRuleViolation("Raza inactiva", "BR-07")
+  `breeds` es catálogo GLOBAL (sin company_id) -> comprobación a mano en lots/service.py,
+  NO por `verificar_catalogo_de_empresa` (exige columna company_id).
+Alta: valida si `data.breed_id is not None`, antes de `db.add`.
+Edición: valida solo si `campos.get("breed_id") is not None and campos["breed_id"] !=
+`lote_actual.breed_id` (cambiar la referencia es referencia nueva; omitir, reenviar el
+mismo id —aunque la raza esté hoy inactiva— o poner null no valida).
+
+--------------------------------------------------------------------------------
+1 · RED (antes de implementar) — tests/test_sec04_01_c3_lot_breed_05.py
+--------------------------------------------------------------------------------
+── 1/5 · Arrancando PostgreSQL de pruebas (espacio de usuario) ──
+── 2/5 · Reseteando la base de pruebas a un estado limpio ──
+── 3/5 · Aplicando la cadena real de migraciones ──
+INFO  [alembic.runtime.migration] Context impl PostgresqlImpl.
+INFO  [alembic.runtime.migration] Will assume transactional DDL.
+INFO  [alembic.runtime.migration] Running upgrade  -> 0c661168cb12, initial_schema
+INFO  [alembic.runtime.migration] Running upgrade 0c661168cb12 -> b53bbe02a476, add_masters
+INFO  [alembic.runtime.migration] Running upgrade b53bbe02a476 -> ad12f3f3ad19, add_lot_phases_and_opening_balances
+INFO  [alembic.runtime.migration] Running upgrade ad12f3f3ad19 -> 7922512fdef4, add_operational_events
+INFO  [alembic.runtime.migration] Running upgrade 7922512fdef4 -> e4c4cc5420de, add_review_and_corrections
+INFO  [alembic.runtime.migration] Running upgrade e4c4cc5420de -> 397a95b7e826, add_sap_integration_tables
+INFO  [alembic.runtime.migration] Running upgrade 397a95b7e826 -> ee30bd1aa374, add_audit_log
+INFO  [alembic.runtime.migration] Running upgrade ee30bd1aa374 -> 748464484981, add_view_type_to_users
+INFO  [alembic.runtime.migration] Running upgrade 748464484981 -> 4396a2b7e7d6, add_egg_storage_and_weekly_tracking_fields
+INFO  [alembic.runtime.migration] Running upgrade 4396a2b7e7d6 -> bfcc893f581a, add_evidences_alerts_reversals_and_sap
+INFO  [alembic.runtime.migration] Running upgrade bfcc893f581a -> a1b2c3d4e5f6, add_hatchery_bird_type
+INFO  [alembic.runtime.migration] Running upgrade a1b2c3d4e5f6 -> f1e2d3c4b5a6, Add egg_batches and chick_batches for generational traceability (T-083).
+INFO  [alembic.runtime.migration] Running upgrade f1e2d3c4b5a6 -> c1d2e3f4a5b6, add_operation_specific_fields
+INFO  [alembic.runtime.migration] Running upgrade c1d2e3f4a5b6 -> d2e3f4a5b6c7, add house_id to inspection_details
+INFO  [alembic.runtime.migration] Running upgrade d2e3f4a5b6c7 -> e5f6a7b8c9d0, add value_numeric to inspection_details
+INFO  [alembic.runtime.migration] Running upgrade e5f6a7b8c9d0 -> f6a7b8c9d0e1, add idempotency_key to operational_events
+INFO  [alembic.runtime.migration] Running upgrade f6a7b8c9d0e1 -> g7h8i9j0k1l2, generalize chick_batches for breeder + add generation to egg_batches
+INFO  [alembic.runtime.migration] Running upgrade g7h8i9j0k1l2 -> h8i9j0k1l2m3, add hatchery_purpose to lots
+INFO  [alembic.runtime.migration] Running upgrade d2e3f4a5b6c7 -> 4982c3092c14, add_company_id_indexes_to_master_tables
+INFO  [alembic.runtime.migration] Running upgrade 4982c3092c14, h8i9j0k1l2m3 -> c574733bab64, merge_hatchery_purpose_and_company_indexes
+INFO  [alembic.runtime.migration] Running upgrade c574733bab64 -> i9j0k1l2m3n4, make operational_events.lot_id nullable for inspection events
+INFO  [alembic.runtime.migration] Running upgrade i9j0k1l2m3n4 -> j0k1l2m3n4o5, añade EGG_RECEPTION_CLASSIFICATION al tipo enum eventtype
+INFO  [alembic.runtime.migration] Running upgrade j0k1l2m3n4o5 -> k1l2m3n4o5p6, corrige el valor 'hatchery' de birdtypeenum a 'HATCHERY'
+INFO  [alembic.runtime.migration] Running upgrade k1l2m3n4o5p6 -> l2m3n4o5p6q7, reconcilia los permisos de rol con el enforcement de RBAC (R-44)
+INFO  [alembic.runtime.migration] Running upgrade l2m3n4o5p6q7 -> m3n4o5p6q7r8, curvas estándar de peso por línea genética (`GA-REM-037` / `OD-06`)
+INFO  [alembic.runtime.migration] Running upgrade m3n4o5p6q7r8 -> n4o5p6q7r8s9, notificaciones internas (`GA-REM-038` / `OD-07`)
+INFO  [alembic.runtime.migration] Running upgrade n4o5p6q7r8s9 -> o5p6q7r8s9t0, áreas funcionales y fecha prevista de cierre (`GA-REM-039` / `GA-REM-038` B / `OD-08`)
+INFO  [alembic.runtime.migration] Running upgrade o5p6q7r8s9t0 -> p6q7r8s9t0u1, fundamento del acceso por unidad de negocio (`GA-REM-040` fase 1 · `OD-09` · `OD-10`)
+INFO  [alembic.runtime.migration] Running upgrade p6q7r8s9t0u1 -> q7r8s9t0u1v2, la concesión se acota a la empresa que la otorgó (`GA-REM-040` enm. A · `OD-09.d`)
+INFO  [alembic.runtime.migration] Running upgrade q7r8s9t0u1v2 -> r8s9t0u1v2w3, la concesión se marca al cambiar de empresa, no se borra (`OD-09.e` · `AC-B12`)
+INFO  [alembic.runtime.migration] Running upgrade r8s9t0u1v2w3 -> s9t0u1v2w3x4, clasificación pendiente de la cadena productiva (`GA-REM-040` fase 6 · `OD-10.c`)
+INFO  [alembic.runtime.migration] Running upgrade s9t0u1v2w3x4 -> t0u1v2w3x4y5, el reverso interno tiene estado propio: `REVERSED` (`OD-19 §1` · `GA-REM-041` · `R-136`)
+INFO  [alembic.runtime.migration] Running upgrade t0u1v2w3x4y5 -> u1v2w3x4y5z6, consumo diario de agua: tipo de evento y columna (`GA-REM-021` enmienda A · `B05` · `R-13` · `H360-B05`)
+INFO  [alembic.runtime.migration] Running upgrade u1v2w3x4y5z6 -> v2w3x4y5z6a7, la capacidad de reverso llega a las instalaciones existentes (`OD-19` Aclaración A · `GA-REM-041-B`)
+INFO  [alembic.runtime.migration] Running upgrade v2w3x4y5z6a7 -> w3x4y5z6a7b8, cuadre de la recepción de reproductoras: recibidas, mortalidad al arribo y rechazo (`GA-REM-021-B` · `B01` · `H360-B01`)
+INFO  [alembic.runtime.migration] Running upgrade w3x4y5z6a7b8 -> x4y5z6a7b8c9, sanos y débiles al nacer (`GA-REM-021-C` · `B13` · `H360-B13` · `Bases` p.9)
+INFO  [alembic.runtime.migration] Running upgrade x4y5z6a7b8c9 -> y5z6a7b8c9d0, catálogo canónico de unidades de negocio — dato determinista de despliegue (`GA-FE-02-C §2` · F1 de `GA-FE-02-B`)
+INFO  [alembic.runtime.migration] Running upgrade y5z6a7b8c9d0 -> z6a7b8c9d0e1, Refresh tokens revocados — `GA-REM-003` · AC04 (el logout revoca).
+INFO  [alembic.runtime.migration] Running upgrade z6a7b8c9d0e1 -> b7c8d9e0f1a2, Cutover operacional — GA-REQ-061 · T14 (C1: fundación de datos).
+INFO  [alembic.runtime.migration] Running upgrade b7c8d9e0f1a2 -> c8d9e0f1a2b3, Acciones RBAC y de auditoría del cutover — `GA-REQ-061` · T14 (C2).
+INFO  [alembic.runtime.migration] Running upgrade c8d9e0f1a2b3 -> d9e0f1a2b3c4, SAP HANA Cloud READ ONLY inbound — SPEC 005 · `AC-HANA-25`, `27`, `29`, `30`.
+INFO  [alembic.runtime.migration] Running upgrade d9e0f1a2b3c4 -> e0f1a2b3c4d5, SPEC 006 · Cutover v2 — apertura por unidad de negocio.
+INFO  [alembic.runtime.migration] Running upgrade e0f1a2b3c4d5 -> f1a2b3c4d5e6, SPEC 009 · egg_origin (origen comercial del huevo) en hatchery_openings.
+INFO  [alembic.runtime.migration] Running upgrade f1a2b3c4d5e6 -> g2b3c4d5e6f7, SPEC 014 · transferencias históricas entre lotes en opening_balances.
+INFO  [alembic.runtime.migration] Running upgrade g2b3c4d5e6f7 -> h3c4d5e6f7a8, SPEC 018 · incubadora v4 — desglose de no incubables y huevos fértiles a fosa.
+INFO  [alembic.runtime.migration] Running upgrade h3c4d5e6f7a8 -> i4d5e6f7a8b9, causa compartida «Desconocida» y fase derivada del alimento — `SPEC 020 §6` · `RR-32` · `RR-34`
+   migraciones aplicadas
+── 4/5 · Verificando esquema e integridad de la cadena ──
+   tablas=65 (55 + alembic_version) · head en BD=i4d5e6f7a8b9 · head en código=i4d5e6f7a8b9
+── 5/5 · Sembrando datos deterministas y ejecutando pytest ──
+(trapped) error reading bcrypt version
+Traceback (most recent call last):
+  File "/home/maria/Proyectos/GlobalAvicola/backend/.venv/lib/python3.11/site-packages/passlib/handlers/bcrypt.py", line 620, in _load_backend_mixin
+    version = _bcrypt.__about__.__version__
+              ^^^^^^^^^^^^^^^^^
+AttributeError: module 'bcrypt' has no attribute '__about__'
+   seeds aplicados
+
+============================= test session starts ==============================
+platform linux -- Python 3.11.2, pytest-9.1.1, pluggy-1.6.0
+rootdir: /home/maria/Proyectos/GlobalAvicola/backend
+configfile: pyproject.toml
+plugins: asyncio-1.4.0, anyio-4.14.0
+asyncio: mode=Mode.AUTO, debug=False, asyncio_default_fixture_loop_scope=function, asyncio_default_test_loop_scope=function
+collected 8 items
+
+tests/test_sec04_01_c3_lot_breed_05.py ..FFFF..                          [100%]
+
+=================================== FAILURES ===================================
+_________ test_c3_03_alta_con_raza_inexistente_es_400_y_nada_persiste __________
+
+http_client = <httpx.AsyncClient object at 0x7f4d0aa92710>
+esc = {'url': 'postgresql+asyncpg://<REDACTED>', 'a': 5, 'u_a': 7, 'farm_a1': 5, ...}
+
+    async def test_c3_03_alta_con_raza_inexistente_es_400_y_nada_persiste(http_client, esc):
+        """(c) RED en HEAD: la FK estalla en el `flush` (500) en vez de un `400` `BR-07`."""
+        antes = await _cuenta_lotes(esc)
+        r = await _lote(http_client, esc, breed_id=ID_INEXISTENTE)
+>       assert r.status_code == 400, (r.status_code, r.text[:300])
+E       AssertionError: (500, 'Internal Server Error')
+E       assert 500 == 400
+E        +  where 500 = <Response [500 Internal Server Error]>.status_code
+
+tests/test_sec04_01_c3_lot_breed_05.py:213: AssertionError
+_________________ test_c3_04_alta_con_raza_dada_de_baja_es_400 _________________
+
+http_client = <httpx.AsyncClient object at 0x7f4d0ac1b850>
+esc = {'url': 'postgresql+asyncpg://<REDACTED>', 'a': 6, 'u_a': 8, 'farm_a1': 6, ...}
+
+    async def test_c3_04_alta_con_raza_dada_de_baja_es_400(http_client, esc):
+        """(d) RED en HEAD: la raza inactiva se aceptaba como referencia nueva (`201`)."""
+        antes = await _cuenta_lotes(esc)
+        r = await _lote(http_client, esc, breed_id=esc["raza_inactiva"])
+>       assert r.status_code == 400, (r.status_code, r.text[:300])
+E       AssertionError: (201, '{"company_id":6,"farm_id":6,"house_id":6,"genetic_line_id":null,"weight_curve_id":null,"area_id":null,"planned_...":"broiler","sex":"mixed","id":6,"status":"active","activation_type":"normal","start_date":"2026-12-22T00:00:00Z","en')
+E       assert 201 == 400
+E        +  where 201 = <Response [201 Created]>.status_code
+
+tests/test_sec04_01_c3_lot_breed_05.py:223: AssertionError
+________ test_c3_05_edicion_a_raza_inexistente_conserva_la_raza_previa _________
+
+http_client = <httpx.AsyncClient object at 0x7f4d0ab3bd90>
+esc = {'url': 'postgresql+asyncpg://<REDACTED>', 'a': 7, 'u_a': 9, 'farm_a1': 7, ...}
+
+    async def test_c3_05_edicion_a_raza_inexistente_conserva_la_raza_previa(http_client, esc):
+        """(e) RED en HEAD: el `PUT` con un id inventado llegaba al `UPDATE` (500)."""
+        lote_id = await _lote_con_raza(http_client, esc, esc["raza_activa"])
+    
+        r = await http_client.put(f"/api/v1/lots/{lote_id}", headers=_token(esc["u_a"]),
+                                  json={"breed_id": ID_INEXISTENTE})
+>       assert r.status_code == 400, (r.status_code, r.text[:300])
+E       AssertionError: (500, 'Internal Server Error')
+E       assert 500 == 400
+E        +  where 500 = <Response [500 Internal Server Error]>.status_code
+
+tests/test_sec04_01_c3_lot_breed_05.py:245: AssertionError
+__________________ test_c3_06_edicion_a_raza_inactiva_es_400 ___________________
+
+http_client = <httpx.AsyncClient object at 0x7f4d0a9ef3d0>
+esc = {'url': 'postgresql+asyncpg://<REDACTED>', 'a': 8, 'u_a': 10, 'farm_a1': 8, ...}
+
+    async def test_c3_06_edicion_a_raza_inactiva_es_400(http_client, esc):
+        """(f) RED en HEAD: cambiar a una raza dada de baja era una referencia nueva válida."""
+        lote_id = await _lote_con_raza(http_client, esc, esc["raza_activa"])
+    
+        r = await http_client.put(f"/api/v1/lots/{lote_id}", headers=_token(esc["u_a"]),
+                                  json={"breed_id": esc["raza_inactiva"]})
+>       assert r.status_code == 400, (r.status_code, r.text[:300])
+E       AssertionError: (200, '{"company_id":8,"farm_id":8,"house_id":8,"genetic_line_id":null,"weight_curve_id":null,"area_id":null,"planned_...":"broiler","sex":"mixed","id":8,"status":"active","activation_type":"normal","start_date":"2026-12-22T00:00:00Z","en')
+E       assert 200 == 400
+E        +  where 200 = <Response [200 OK]>.status_code
+
+tests/test_sec04_01_c3_lot_breed_05.py:258: AssertionError
+=============================== warnings summary ===============================
+.venv/lib/python3.11/site-packages/passlib/utils/__init__.py:854
+  /home/maria/Proyectos/GlobalAvicola/backend/.venv/lib/python3.11/site-packages/passlib/utils/__init__.py:854: DeprecationWarning: 'crypt' is deprecated and slated for removal in Python 3.13
+    from crypt import crypt as _crypt
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED tests/test_sec04_01_c3_lot_breed_05.py::test_c3_03_alta_con_raza_inexistente_es_400_y_nada_persiste
+FAILED tests/test_sec04_01_c3_lot_breed_05.py::test_c3_04_alta_con_raza_dada_de_baja_es_400
+FAILED tests/test_sec04_01_c3_lot_breed_05.py::test_c3_05_edicion_a_raza_inexistente_conserva_la_raza_previa
+FAILED tests/test_sec04_01_c3_lot_breed_05.py::test_c3_06_edicion_a_raza_inactiva_es_400
+==================== 4 failed, 4 passed, 1 warning in 4.66s ====================
+
+Resumen RED: 4 failed, 4 passed.
+  FALLA (defecto vivo)  c3_03 inexistente -> 500 (violación de FK)  [esperado 400]
+                        c3_04 inactiva    -> 201                    [esperado 400]
+                        c3_05 edición a inexistente -> 500          [esperado 400]
+                        c3_06 edición a inactiva    -> 200          [esperado 400]
+  PASA  (control)       c3_01 raza activa -> 201 · c3_02 sin raza -> 201 ·
+                        c3_07 reenvío del mismo id (raza luego dada de baja) -> 200 ·
+                        c3_08 cambio a otra raza activa -> 200
+
+--------------------------------------------------------------------------------
+2 · GREEN (tras implementar) — tests/test_sec04_01_c3_lot_breed_05.py
+--------------------------------------------------------------------------------
+── 1/5 · Arrancando PostgreSQL de pruebas (espacio de usuario) ──
+── 2/5 · Reseteando la base de pruebas a un estado limpio ──
+── 3/5 · Aplicando la cadena real de migraciones ──
+INFO  [alembic.runtime.migration] Context impl PostgresqlImpl.
+INFO  [alembic.runtime.migration] Will assume transactional DDL.
+INFO  [alembic.runtime.migration] Running upgrade  -> 0c661168cb12, initial_schema
+INFO  [alembic.runtime.migration] Running upgrade 0c661168cb12 -> b53bbe02a476, add_masters
+INFO  [alembic.runtime.migration] Running upgrade b53bbe02a476 -> ad12f3f3ad19, add_lot_phases_and_opening_balances
+INFO  [alembic.runtime.migration] Running upgrade ad12f3f3ad19 -> 7922512fdef4, add_operational_events
+INFO  [alembic.runtime.migration] Running upgrade 7922512fdef4 -> e4c4cc5420de, add_review_and_corrections
+INFO  [alembic.runtime.migration] Running upgrade e4c4cc5420de -> 397a95b7e826, add_sap_integration_tables
+INFO  [alembic.runtime.migration] Running upgrade 397a95b7e826 -> ee30bd1aa374, add_audit_log
+INFO  [alembic.runtime.migration] Running upgrade ee30bd1aa374 -> 748464484981, add_view_type_to_users
+INFO  [alembic.runtime.migration] Running upgrade 748464484981 -> 4396a2b7e7d6, add_egg_storage_and_weekly_tracking_fields
+INFO  [alembic.runtime.migration] Running upgrade 4396a2b7e7d6 -> bfcc893f581a, add_evidences_alerts_reversals_and_sap
+INFO  [alembic.runtime.migration] Running upgrade bfcc893f581a -> a1b2c3d4e5f6, add_hatchery_bird_type
+INFO  [alembic.runtime.migration] Running upgrade a1b2c3d4e5f6 -> f1e2d3c4b5a6, Add egg_batches and chick_batches for generational traceability (T-083).
+INFO  [alembic.runtime.migration] Running upgrade f1e2d3c4b5a6 -> c1d2e3f4a5b6, add_operation_specific_fields
+INFO  [alembic.runtime.migration] Running upgrade c1d2e3f4a5b6 -> d2e3f4a5b6c7, add house_id to inspection_details
+INFO  [alembic.runtime.migration] Running upgrade d2e3f4a5b6c7 -> e5f6a7b8c9d0, add value_numeric to inspection_details
+INFO  [alembic.runtime.migration] Running upgrade e5f6a7b8c9d0 -> f6a7b8c9d0e1, add idempotency_key to operational_events
+INFO  [alembic.runtime.migration] Running upgrade f6a7b8c9d0e1 -> g7h8i9j0k1l2, generalize chick_batches for breeder + add generation to egg_batches
+INFO  [alembic.runtime.migration] Running upgrade g7h8i9j0k1l2 -> h8i9j0k1l2m3, add hatchery_purpose to lots
+INFO  [alembic.runtime.migration] Running upgrade d2e3f4a5b6c7 -> 4982c3092c14, add_company_id_indexes_to_master_tables
+INFO  [alembic.runtime.migration] Running upgrade 4982c3092c14, h8i9j0k1l2m3 -> c574733bab64, merge_hatchery_purpose_and_company_indexes
+INFO  [alembic.runtime.migration] Running upgrade c574733bab64 -> i9j0k1l2m3n4, make operational_events.lot_id nullable for inspection events
+INFO  [alembic.runtime.migration] Running upgrade i9j0k1l2m3n4 -> j0k1l2m3n4o5, añade EGG_RECEPTION_CLASSIFICATION al tipo enum eventtype
+INFO  [alembic.runtime.migration] Running upgrade j0k1l2m3n4o5 -> k1l2m3n4o5p6, corrige el valor 'hatchery' de birdtypeenum a 'HATCHERY'
+INFO  [alembic.runtime.migration] Running upgrade k1l2m3n4o5p6 -> l2m3n4o5p6q7, reconcilia los permisos de rol con el enforcement de RBAC (R-44)
+INFO  [alembic.runtime.migration] Running upgrade l2m3n4o5p6q7 -> m3n4o5p6q7r8, curvas estándar de peso por línea genética (`GA-REM-037` / `OD-06`)
+INFO  [alembic.runtime.migration] Running upgrade m3n4o5p6q7r8 -> n4o5p6q7r8s9, notificaciones internas (`GA-REM-038` / `OD-07`)
+INFO  [alembic.runtime.migration] Running upgrade n4o5p6q7r8s9 -> o5p6q7r8s9t0, áreas funcionales y fecha prevista de cierre (`GA-REM-039` / `GA-REM-038` B / `OD-08`)
+INFO  [alembic.runtime.migration] Running upgrade o5p6q7r8s9t0 -> p6q7r8s9t0u1, fundamento del acceso por unidad de negocio (`GA-REM-040` fase 1 · `OD-09` · `OD-10`)
+INFO  [alembic.runtime.migration] Running upgrade p6q7r8s9t0u1 -> q7r8s9t0u1v2, la concesión se acota a la empresa que la otorgó (`GA-REM-040` enm. A · `OD-09.d`)
+INFO  [alembic.runtime.migration] Running upgrade q7r8s9t0u1v2 -> r8s9t0u1v2w3, la concesión se marca al cambiar de empresa, no se borra (`OD-09.e` · `AC-B12`)
+INFO  [alembic.runtime.migration] Running upgrade r8s9t0u1v2w3 -> s9t0u1v2w3x4, clasificación pendiente de la cadena productiva (`GA-REM-040` fase 6 · `OD-10.c`)
+INFO  [alembic.runtime.migration] Running upgrade s9t0u1v2w3x4 -> t0u1v2w3x4y5, el reverso interno tiene estado propio: `REVERSED` (`OD-19 §1` · `GA-REM-041` · `R-136`)
+INFO  [alembic.runtime.migration] Running upgrade t0u1v2w3x4y5 -> u1v2w3x4y5z6, consumo diario de agua: tipo de evento y columna (`GA-REM-021` enmienda A · `B05` · `R-13` · `H360-B05`)
+INFO  [alembic.runtime.migration] Running upgrade u1v2w3x4y5z6 -> v2w3x4y5z6a7, la capacidad de reverso llega a las instalaciones existentes (`OD-19` Aclaración A · `GA-REM-041-B`)
+INFO  [alembic.runtime.migration] Running upgrade v2w3x4y5z6a7 -> w3x4y5z6a7b8, cuadre de la recepción de reproductoras: recibidas, mortalidad al arribo y rechazo (`GA-REM-021-B` · `B01` · `H360-B01`)
+INFO  [alembic.runtime.migration] Running upgrade w3x4y5z6a7b8 -> x4y5z6a7b8c9, sanos y débiles al nacer (`GA-REM-021-C` · `B13` · `H360-B13` · `Bases` p.9)
+INFO  [alembic.runtime.migration] Running upgrade x4y5z6a7b8c9 -> y5z6a7b8c9d0, catálogo canónico de unidades de negocio — dato determinista de despliegue (`GA-FE-02-C §2` · F1 de `GA-FE-02-B`)
+INFO  [alembic.runtime.migration] Running upgrade y5z6a7b8c9d0 -> z6a7b8c9d0e1, Refresh tokens revocados — `GA-REM-003` · AC04 (el logout revoca).
+INFO  [alembic.runtime.migration] Running upgrade z6a7b8c9d0e1 -> b7c8d9e0f1a2, Cutover operacional — GA-REQ-061 · T14 (C1: fundación de datos).
+INFO  [alembic.runtime.migration] Running upgrade b7c8d9e0f1a2 -> c8d9e0f1a2b3, Acciones RBAC y de auditoría del cutover — `GA-REQ-061` · T14 (C2).
+INFO  [alembic.runtime.migration] Running upgrade c8d9e0f1a2b3 -> d9e0f1a2b3c4, SAP HANA Cloud READ ONLY inbound — SPEC 005 · `AC-HANA-25`, `27`, `29`, `30`.
+INFO  [alembic.runtime.migration] Running upgrade d9e0f1a2b3c4 -> e0f1a2b3c4d5, SPEC 006 · Cutover v2 — apertura por unidad de negocio.
+INFO  [alembic.runtime.migration] Running upgrade e0f1a2b3c4d5 -> f1a2b3c4d5e6, SPEC 009 · egg_origin (origen comercial del huevo) en hatchery_openings.
+INFO  [alembic.runtime.migration] Running upgrade f1a2b3c4d5e6 -> g2b3c4d5e6f7, SPEC 014 · transferencias históricas entre lotes en opening_balances.
+INFO  [alembic.runtime.migration] Running upgrade g2b3c4d5e6f7 -> h3c4d5e6f7a8, SPEC 018 · incubadora v4 — desglose de no incubables y huevos fértiles a fosa.
+INFO  [alembic.runtime.migration] Running upgrade h3c4d5e6f7a8 -> i4d5e6f7a8b9, causa compartida «Desconocida» y fase derivada del alimento — `SPEC 020 §6` · `RR-32` · `RR-34`
+   migraciones aplicadas
+── 4/5 · Verificando esquema e integridad de la cadena ──
+   tablas=65 (55 + alembic_version) · head en BD=i4d5e6f7a8b9 · head en código=i4d5e6f7a8b9
+── 5/5 · Sembrando datos deterministas y ejecutando pytest ──
+(trapped) error reading bcrypt version
+Traceback (most recent call last):
+  File "/home/maria/Proyectos/GlobalAvicola/backend/.venv/lib/python3.11/site-packages/passlib/handlers/bcrypt.py", line 620, in _load_backend_mixin
+    version = _bcrypt.__about__.__version__
+              ^^^^^^^^^^^^^^^^^
+AttributeError: module 'bcrypt' has no attribute '__about__'
+   seeds aplicados
+
+============================= test session starts ==============================
+platform linux -- Python 3.11.2, pytest-9.1.1, pluggy-1.6.0
+rootdir: /home/maria/Proyectos/GlobalAvicola/backend
+configfile: pyproject.toml
+plugins: asyncio-1.4.0, anyio-4.14.0
+asyncio: mode=Mode.AUTO, debug=False, asyncio_default_fixture_loop_scope=function, asyncio_default_test_loop_scope=function
+collected 8 items
+
+tests/test_sec04_01_c3_lot_breed_05.py ........                          [100%]
+
+=============================== warnings summary ===============================
+.venv/lib/python3.11/site-packages/passlib/utils/__init__.py:854
+  /home/maria/Proyectos/GlobalAvicola/backend/.venv/lib/python3.11/site-packages/passlib/utils/__init__.py:854: DeprecationWarning: 'crypt' is deprecated and slated for removal in Python 3.13
+    from crypt import crypt as _crypt
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+========================= 8 passed, 1 warning in 5.59s =========================
+
+--------------------------------------------------------------------------------
+3 · REGRESIÓN — un archivo por ejecución (`bash backend/scripts/run_tests.sh <f>`)
+    Criterio: `grep -l "lots" backend/tests/*.py` acotado a los que crean o editan
+    lotes por API (`post|put ... /lots`), más los tres exigidos por la delegación
+    (r203, sec04_01_shared_catalogs_05, tenancy_catalog_matrix_05), más dos del
+    flujo de cutover v2 (que crea lotes por otra vía: ver §4).
+    Formato: rc | archivo | resumen de pytest
+--------------------------------------------------------------------------------
+0 | tests/test_r203_lot_reference_tenancy.py | ========================= 6 passed, 1 warning in 4.16s =========================
+0 | tests/test_sec04_01_shared_catalogs_05.py | ======================== 23 passed, 1 warning in 29.65s ========================
+0 | tests/test_tenancy_catalog_matrix_05.py | =================== 86 passed, 1 warning in 61.29s (0:01:01) ===================
+0 | tests/test_br23_sap_reference_business_unit.py | ========================= 5 passed, 1 warning in 4.41s =========================
+0 | tests/test_genetic_curves.py | ======================== 16 passed, 1 warning in 8.45s =========================
+0 | tests/test_handoff_contract.py | ======================== 13 passed, 1 warning in 10.72s ========================
+0 | tests/test_kpi_hatchery.py | ======================== 7 passed, 1 warning in 10.45s =========================
+0 | tests/test_lineage_cancel_move.py | ======================== 7 passed, 1 warning in 10.05s =========================
+0 | tests/test_lot_area_eligibility.py | ======================== 11 passed, 1 warning in 7.35s =========================
+0 | tests/test_lot_area_ownership.py | ========================= 6 passed, 1 warning in 4.59s =========================
+0 | tests/test_lot_close_approval.py | ======================== 17 passed, 1 warning in 15.67s ========================
+0 | tests/test_lot_closure.py | ========================= 8 passed, 1 warning in 8.77s =========================
+0 | tests/test_lot_planned_close.py | ======================== 14 passed, 1 warning in 8.58s =========================
+0 | tests/test_lot_row_scope.py | ======================== 21 passed, 1 warning in 21.50s ========================
+0 | tests/test_lots_bu_enforcement.py | ======================== 28 passed, 1 warning in 54.89s ========================
+0 | tests/test_lot_start_date.py | ========================= 6 passed, 1 warning in 5.09s =========================
+0 | tests/test_multicompany_isolation.py | =================== 11 passed, 1 skipped, 1 warning in 2.92s ===================
+0 | tests/test_notification_recipients.py | ======================== 14 passed, 1 warning in 22.20s ========================
+0 | tests/test_notifications.py | ======================== 11 passed, 1 warning in 10.54s ========================
+0 | tests/test_od14_productive_surfaces.py | ======================== 35 passed, 1 warning in 59.45s ========================
+0 | tests/test_opening_balance.py | ======================== 12 passed, 1 warning in 9.78s =========================
+0 | tests/test_p112_audit_single_producer.py | ========================= 8 passed, 1 warning in 9.52s =========================
+0 | tests/test_purchase_order_receipt.py | ========================= 7 passed, 1 warning in 8.36s =========================
+0 | tests/test_qa_yolinel_list_enrichment.py | ========================= 3 passed, 1 warning in 4.97s =========================
+0 | tests/test_r191_lot_phase_transition.py | ========================= 9 passed, 1 warning in 7.90s =========================
+0 | tests/test_r192_lot_close_after_reversal.py | ======================== 19 passed, 1 warning in 30.42s ========================
+0 | tests/test_r193_oc_limit_after_reversal.py | ========================= 5 passed, 1 warning in 7.56s =========================
+0 | tests/test_r198_evidences_contract.py | ========================= 7 passed, 1 warning in 6.77s =========================
+0 | tests/test_r211_house_capacity_rows.py | ========================= 4 passed, 1 warning in 3.42s =========================
+0 | tests/test_reception_lineage.py | ========================= 5 passed, 1 warning in 7.22s =========================
+0 | tests/test_runtime_startup.py | 
+0 | tests/test_sap_hana_promotion.py | ======================== 16 passed, 1 warning in 25.06s ========================
+0 | tests/test_security_regression.py | ======================== 15 passed, 1 warning in 7.37s =========================
+0 | tests/test_smoke.py | ======================== 10 passed, 2 warnings in 5.14s ========================
+0 | tests/test_traceability_ownership.py | ======================== 9 passed, 1 warning in 13.83s =========================
+0 | tests/test_traceability.py | ========================= 4 passed, 1 warning in 3.45s =========================
+0 | tests/test_uat_admin_bu_dynamic.py | ========================= 3 passed, 1 warning in 6.58s =========================
+0 | tests/test_uat_hatchery_s1_closure.py | ========================= 7 passed, 1 warning in 7.71s =========================
+0 | tests/test_uat_hatchery_s1_validations.py | ========================= 9 passed, 1 warning in 6.18s =========================
+0 | tests/test_uat_s1_corrections.py | ========================= 9 passed, 1 warning in 6.81s =========================
+0 | tests/test_uat_s2_operations_pins.py | ======================== 18 passed, 1 warning in 9.63s =========================
+0 | tests/test_uat_s2_owner_decisions_a.py | ======================== 19 passed, 1 warning in 11.60s ========================
+0 | tests/test_uat_s2_owner_decisions_c.py | ======================== 24 passed, 1 warning in 11.45s ========================
+0 | tests/test_uat_s2_review_filters.py | ========================= 5 passed, 1 warning in 6.05s =========================
+0 | tests/test_uat_s2_write_contract.py | ======================== 28 passed, 1 warning in 15.74s ========================
+0 | tests/test_upgrade_path.py | 
+0 | tests/test_weight_alert.py | ========================= 8 passed, 1 warning in 6.74s =========================
+0 | tests/test_weight_evaluation_endpoint.py | ======================== 10 passed, 1 warning in 7.95s =========================
+0 | tests/test_cutover_v2_apply.py | ========================= 9 passed, 1 warning in 8.49s =========================
+0 | tests/test_cutover_v2_validation.py | ======================== 11 passed, 2 warnings in 9.00s ========================
+0 | tests/test_runtime_startup.py | 14 skipped (skipif preexistente: exige `runtime_test.sh`)
+0 | tests/test_upgrade_path.py | 35 skipped (skipif preexistente: exige `upgrade_test.sh`)
+
+Total: 50 archivos ejecutados por separado, 0 fallos (`rc=0` en todos): 48 en verde con
+casos ejecutados y 2 solo con omisiones preexistentes por estar marcados `upgrade`
+(`test_runtime_startup.py` y `test_upgrade_path.py`, que exigen `runtime_test.sh` /
+`upgrade_test.sh`; no es efecto de este cambio).
+
+--------------------------------------------------------------------------------
+4 · Flujo de cutover — NO pasa por `LotService.create_lot` / `update_lot`
+--------------------------------------------------------------------------------
+Lectura de `backend/app/cutover/service.py::_lote` (~511-546): el lote MIGRATED se
+construye con `Lot(...)`, `self.db.add(lote)`, `await self.db.flush()` — no invoca
+`LotService`. La rama REUSE de un lote existente asigna `breed_id` con
+`setattr(lote, atributo, refs[clave])` si el campo estaba nulo; tampoco pasa por el
+servicio. `backend/app/cutover/validation.py` (~210-224) resuelve la raza por NOMBRE
+(`select(Breed).where(Breed.name == ...)`, opcionalmente acotada a la línea) y no por id.
+Conclusión: la validación añadida en `lots/service.py` no altera el cutover y no se
+rompe nada; `test_cutover_v2_apply.py` (9 passed) y `test_cutover_v2_validation.py`
+(11 passed) lo confirman.
+
+--------------------------------------------------------------------------------
+5 · Invariantes intactos
+--------------------------------------------------------------------------------
+· Sin cambios en migraciones: head de Alembic sigue siendo `i4d5e6f7a8b9`
+  (el arnés aborta si hay más de un head o si el head en BD no coincide; 65 tablas).
+· `git status`: único archivo de producción modificado = `backend/app/lots/service.py`;
+  ningún router ni esquema tocado, de modo que el árbol de rutas es idéntico al de HEAD
+  (medido tras el cambio: 166 paths / 245 operaciones OpenAPI).
+· Frontend, migraciones (head `i4d5e6f7a8b9`, 65 tablas — verificado por el arnés en cada
+  corrida: «tablas=65 · head en BD=i4d5e6f7a8b9 · head en código=i4d5e6f7a8b9»),
+  workflows y `.env`: intactos.
+· Sin `git add`, sin commit, sin push, sin ramas.

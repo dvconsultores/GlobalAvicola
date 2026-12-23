@@ -293,6 +293,35 @@ class LotService:
                                        unidades=await self._unidades())
         return await master_service.get_by_id(lot_id)
 
+    async def _exigir_raza_vigente(self, breed_id: Optional[int]) -> None:
+        """`SEC-04-01` · `C-3`: la raza del lote debe **existir** y estar **vigente**.
+
+        `breeds` es un catálogo **global de plataforma** (`Breed` no declara `company_id`:
+        la raza es de todas las empresas, y tras `C-1` solo la autoridad global lo escribe),
+        así que no sirve `verificar_catalogo_de_empresa` —exige la columna `company_id`— y
+        la comprobación se escribe aquí con el mismo contrato de error que el resto de
+        referencias del lote (`R-203` · `GA-FE-06-A` · `OD-21`): `BR-07`, `400`.
+
+        Existencia: sin esto, un `breed_id` inventado llegaba al `INSERT`/`UPDATE` y salía
+        como `500` por violación de la clave foránea `lots.breed_id → breeds.id` en vez de
+        como el rechazo de dominio que es. Actividad (`OD-21`): una raza **dada de baja
+        lógica** no puede usarse para referencias **nuevas**; la historia ya registrada no
+        se invalida, y por eso quien llama decide cuándo hay referencia nueva.
+
+        No se cruza la raza con la línea genética del lote ni con la empresa: el alcance de
+        `C-3` es existencia y actividad, no coherencia de dominio.
+        """
+        if breed_id is None:
+            return
+        from ..masters.models import Breed
+
+        fila = (await self.db.execute(
+            select(Breed.is_active).where(Breed.id == breed_id))).one_or_none()
+        if fila is None:
+            raise BusinessRuleViolation("Raza no encontrado", "BR-07")
+        if fila[0] is False:
+            raise BusinessRuleViolation("Raza inactiva", "BR-07")
+
     async def _curva_del_lote(
         self, genetic_line_id: Optional[int], weight_curve_id: Optional[int]
     ) -> Optional[int]:
@@ -389,6 +418,11 @@ class LotService:
             await verificar_catalogo_de_empresa(
                 self.db, GeneticLine, data.genetic_line_id, self.company_id,
                 "Línea genética")
+
+        # `SEC-04-01` · `C-3`. La raza se validaba **solo** por la clave foránea: un id
+        # inexistente rompía el alta con `500` y una raza dada de baja se aceptaba como
+        # referencia nueva. Va antes de `db.add`: una negativa no deja fila ni auditoría.
+        await self._exigir_raza_vigente(data.breed_id)
 
         # `GA-REM-037` / `OD-06`. La curva estándar contra la que se juzgará este lote se
         # fija ahora y no se recalcula: es lo que separa una referencia histórica de una
@@ -500,6 +534,15 @@ class LotService:
             await verificar_catalogo_de_empresa(
                 self.db, GeneticLine, campos["genetic_line_id"], self.company_id,
                 "Línea genética")
+
+        # `SEC-04-01` · `C-3`: la raza, con la misma semántica de **referencia nueva** que
+        # el área y el resto de `OD-21`. Omitir el campo, reenviar el **mismo** id —aunque
+        # la raza se haya dado de baja después— o despejar a `null` no es referencia nueva:
+        # la historia se conserva y una baja lógica del catálogo no invalida ediciones
+        # ajenas a la raza.
+        if (campos.get("breed_id") is not None
+                and campos["breed_id"] != lote_actual.breed_id):
+            await self._exigir_raza_vigente(campos["breed_id"])
         return await master_service.update(lot_id, data)
 
     async def close_lot(self, lot_id: int) -> dict:
