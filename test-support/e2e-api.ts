@@ -157,6 +157,36 @@ export async function crearEscenario(
   return { companyId, farmId: granja.id, houseId: galpon.id, lotId: lote.id, codigo: lote.lot_code }
 }
 
+export interface MaquinasDePlanta {
+  hatcheryId: number
+  incubatorId: number
+  hatcherId: number
+}
+
+/**
+ * `DEC-04` (`RR-37`): incubadora y nacedora activas de una planta de la empresa activa.
+ *
+ * La carga de incubación declara la incubadora de la planta y la transferencia a nacedora declara
+ * la nacedora (`SPEC 021` B5: la máquina debe estar activa y ser de la planta declarada). Se crean
+ * por escenario, como el resto de los maestros: nada se supone del entorno.
+ */
+export async function crearMaquinasDePlanta(
+  request: APIRequestContext, cabecera: any, prefijo = 'MAQ',
+): Promise<MaquinasDePlanta> {
+  const s = sufijo()
+  const companyId = empresaActiva(cabecera)
+  const planta = await crear(request, cabecera, '/masters/hatcheries', {
+    company_id: companyId, name: `${prefijo}-planta-${s}`, code: `${prefijo}-P-${s}`,
+  })
+  const incubadora = await crear(request, cabecera, '/masters/incubators', {
+    hatchery_id: planta.id, name: `${prefijo}-incubadora-${s}`, capacity: 100_000,
+  })
+  const nacedora = await crear(request, cabecera, '/masters/hatchers', {
+    hatchery_id: planta.id, name: `${prefijo}-nacedora-${s}`, capacity: 100_000,
+  })
+  return { hatcheryId: planta.id, incubatorId: incubadora.id, hatcherId: nacedora.id }
+}
+
 /** `RR-34`: abre la fase productiva vigente del lote desde `desde` (crea una fase maestra si no hay). */
 export async function faseVigente(
   request: APIRequestContext, cabecera: any, lotId: number, desde: string, codigo = `F${sufijo()}`,

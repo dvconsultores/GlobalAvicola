@@ -1,0 +1,158 @@
+================================================================================
+B2 · DEC-04 (RR-37) · habilitación UAT — suite E2E de procesos (Playwright)
+================================================================================
+Repo      : GlobalAvicola · rama develop · HEAD d2c4a3c (DEC-04 backend+frontend)
+Arnés     : bash scripts_e2e.sh e2e/<spec>.spec.ts --workers=1
+            (base aislada, backend 8099, frontend 5199, Node v24 vía nvm, secretos
+            aleatorios del arnés NO copiados aquí)
+Ejecución : un spec a la vez, en primer plano (un solo juego de puertos)
+Regla     : DEC-04 · RR-37 (sólo registros NUEVOS)
+              · incubation_load       → declara incubadora (hatchery_params[].incubator_id)
+              · transfer_to_hatcher   → declara nacedora   (hatchery_params[].hatcher_id)
+              · toda fila con cantidad > 0 la declara; al menos una fila la declara
+              · mensajes: «Seleccione la incubadora de la planta para registrar la carga
+                de incubación» / «Seleccione la nacedora de la planta para registrar la
+                transferencia a nacedora»
+              · orden: BR-07/tenancy y BR-06/CUT-GL-02 antes; HS1-B4 (cantidad de la
+                transferencia) antes; BR-03 y CUTOVER_BALANCE_INCOMPLETE DESPUÉS de RR-37
+Nota de saneado: este log no contiene DSN, tokens, contraseñas ni los secretos
+aleatorios que genera el arnés. Sólo recuentos, nombres de spec y causa de fallo.
+
+--------------------------------------------------------------------------------
+1 · INVENTARIO (grep de `incubation_load` / `transfer_to_hatcher` / etiquetas de máquina)
+--------------------------------------------------------------------------------
+Specs que crean cargas o transferencias (directa o por helper):
+  e2e/proceso-p05-incubacion.spec.ts                        (API: carga + transferencia)
+  e2e/proceso-p15-reportes-e-indicadores.spec.ts            (API: carga)
+  e2e/proceso-p20-uat-breeder-production-hatchery-s2.spec.ts (UI: etiqueta «Incubadora *»)
+  e2e/proceso-spec021-uat-hatchery-s1.spec.ts               (API: carga + transferencia)
+  e2e/proceso-spec018-cutover-hatchery-v4.spec.ts           (API: carga post-corte, BR-03)
+  e2e/proceso-spec018c-hatchery-v4-o15-preview-unknown.spec.ts (sin POST de operaciones)
+  e2e/proceso-spec018d-hatchery-v4-fosa-od02.spec.ts        (API: carga post-corte, BR-03)
+  e2e/proceso-spec018e-hatchery-v4-br03-unknown.spec.ts     (API: carga post-corte, saldo incompleto)
+  e2e/proceso-p16-cutover-hatchery.spec.ts                  (vía test-support/cutover-flow.ts →
+                                                             test-support/cutover.ts::primerEventoPostCorte)
+Helpers compartidos afectados por el montaje:
+  test-support/cutover.ts        crearMaestrosCutover · primerEventoPostCorte
+  test-support/cutover-flow.ts   flujoPorBu (usa primerEventoPostCorte)
+  test-support/e2e-api.ts        nuevo helper crearMaquinasDePlanta
+Sin cambios necesarios: e2e/proceso-spec018c-*.spec.ts (no registra operaciones),
+e2e/proceso-p10-trazabilidad-generacional.spec.ts y e2e/proceso-spec008-listados-maestros-br23.spec.ts
+(sólo mencionan «Incubadora»/«Nacedora»; no registran carga ni transferencia).
+
+Ningún spec afirma como comportamiento de dominio que «la carga/transferencia sin máquina
+se acepta»: todas las apariciones eran datos de montaje que esperaban 201 o una regla
+anterior (BR-03 / CUTOVER_BALANCE_INCOMPLETE). No se debilitó ni borró ninguna aserción,
+no se cambió ningún código de regla esperado y no se marcó ningún test como skip.
+
+--------------------------------------------------------------------------------
+2 · ANTES (línea base, HEAD d2c4a3c + cambios sin commitear sólo en
+       backend/tests/test_b1_dec04_machine_required.py)
+--------------------------------------------------------------------------------
+spec                                                      passed failed  skipped  causa del fallo
+proceso-p05-incubacion.spec.ts                              3      5        0     RR-37 (400 en las 4 cargas; 1 transferencia)
+proceso-p15-reportes-e-indicadores.spec.ts                   3      1        0     RR-37 en la carga
+proceso-p20-uat-breeder-production-hatchery-s2.spec.ts       1      1        0     selector: label «Incubadora» ya no coincide
+                                                                                 («Incubadora *», element(s) not found)
+proceso-spec021-uat-hatchery-s1.spec.ts                      2      1        6     BR-03 esperado, recibido RR-37
+                                                                                 (exceso de carga sin incubadora; 6 no corrieron
+                                                                                 por modo serial)
+proceso-spec018-cutover-hatchery-v4.spec.ts                  5      1        0     BR-03 esperado, recibido RR-37 (E2E-V4-06)
+proceso-spec018c-hatchery-v4-o15-preview-unknown.spec.ts     3      0        0     (no registra operaciones: ya verde)
+proceso-spec018d-hatchery-v4-fosa-od02.spec.ts               0      1        3     BR-03 esperado, recibido RR-37 (cargar(801));
+                                                                                 3 no corrieron por modo serial
+proceso-spec018e-hatchery-v4-br03-unknown.spec.ts            0      1        0     CUTOVER_BALANCE_INCOMPLETE esperado; la carga
+                                                                                 se rechazaba antes por RR-37 (la incubadora
+                                                                                 faltante; al declararla la aserción pasa)
+proceso-p16-cutover-hatchery.spec.ts                         0      1        0     primer evento post-corte (incubation_load)
+                                                                                 → 400 RR-37 en lugar de 201
+
+--------------------------------------------------------------------------------
+3 · CAMBIOS (sólo datos de montaje y selectores; NADA en backend/app,
+       frontend/src ni .github)
+--------------------------------------------------------------------------------
+test-support/e2e-api.ts
+  + crearMaquinasDePlanta(request, cabecera, prefijo): planta (hatchery) + incubadora +
+    nacedora activas de la empresa activa, creadas por escenario. Devuelve
+    { hatcheryId, incubatorId, hatcherId }. Helper mínimo reutilizable.
+
+e2e/proceso-p05-incubacion.spec.ts
+  · HAPPY PATH, CADENA COMPLETA, NEGATIVE PATH (BR-03), VALIDATION (sin recepción, BR-03)
+    y AUDIT: se añade `incubator_id` a las filas de `incubation_load` y `hatcher_id` a la
+    fila de `transfer_to_hatcher` de la cadena completa, con la máquina de la planta del
+    escenario. Aserciones y reglas esperadas intactas.
+
+e2e/proceso-p15-reportes-e-indicadores.spec.ts
+  · la fila de `incubation_load` declara `incubator_id` de la planta del escenario.
+
+e2e/proceso-spec021-uat-hatchery-s1.spec.ts
+  · el cuerpo que espera BR-03 por exceso de saldo (quantity_loaded 101) declara
+    `hatchery_id` + `incubator_id` de la planta del propio spec. La aserción de BR-03
+    no cambia.
+
+e2e/proceso-p20-uat-breeder-production-hatchery-s2.spec.ts
+  · helper `control()`: el XPath pasa de
+      //label[normalize-space(.)="Incubadora"]
+    a
+      //label[normalize-space(translate(., '*', ''))="Incubadora"]
+    Descarta la marca de obligatorio (`<span aria-hidden="true"> *</span>`) antes de
+    normalizar. Sigue siendo comparación EXACTA de la etiqueta, de modo que «Incubadoras»
+    (la planta) y «Incubadora destino» (despacho de huevos) no coinciden.
+
+test-support/cutover.ts
+  · `MaestrosCutover` expone `hatcheryId`, `incubatorId`, `hatcherId` (creados por
+    `crearMaestrosCutover`, que ya creaba planta + incubadora + nacedora; sólo se
+    capturaban sus nombres).
+  · `primerEventoPostCorte` (BU hatchery) declara `incubator_id: m.incubatorId` en la
+    carga del primer evento post-corte. Corrige, por elevación, el P-16 de incubadora.
+
+e2e/proceso-spec018-cutover-hatchery-v4.spec.ts
+e2e/proceso-spec018d-hatchery-v4-fosa-od02.spec.ts
+e2e/proceso-spec018e-hatchery-v4-br03-unknown.spec.ts
+  · el helper local `cargar(cantidad)` de cada spec declara
+    `incubator_id: maestros.incubatorId` en `hatchery_params`. Así la regla que decide
+    es la del saldo (BR-03 / CUTOVER_BALANCE_INCOMPLETE), como el spec exige.
+
+No se tocó `proceso-p16-cutover-hatchery.spec.ts` ni `test-support/cutover-flow.ts`
+(el rechazo CUT-GL-02 de `cutover-flow` conserva su cuerpo sin máquina: `validate_event_date`
+se evalúa antes de RR-37 y sigue devolviendo CUT-GL-02; verificado en la corrida).
+
+--------------------------------------------------------------------------------
+4 · DESPUÉS (verificación final, cada spec con el arnés, uno a la vez)
+--------------------------------------------------------------------------------
+spec                                                      passed failed skipped  resultado
+proceso-p05-incubacion.spec.ts                              8      0        0     OK (6.2s)
+proceso-p15-reportes-e-indicadores.spec.ts                   4      0        0     OK (3.3s)
+proceso-p20-uat-breeder-production-hatchery-s2.spec.ts       2      0        0     OK (14.3s)
+proceso-spec021-uat-hatchery-s1.spec.ts                      9      0        0     OK (59.4s)
+proceso-spec018-cutover-hatchery-v4.spec.ts                  6      0        0     OK (43.0s)
+proceso-spec018c-hatchery-v4-o15-preview-unknown.spec.ts     3      0        0     OK (21.4s)
+proceso-spec018d-hatchery-v4-fosa-od02.spec.ts               4      0        0     OK (27.6s)
+proceso-spec018e-hatchery-v4-br03-unknown.spec.ts            1      0        0     OK (20.6s)
+proceso-p16-cutover-hatchery.spec.ts                         1      0        0     OK (21.9s)
+                                                          ----   ----     ----
+TOTAL specs listados en la delegación                       38      0        0
+
+Regresión dirigida de los specs que comparten los helpers modificados
+(test-support/cutover.ts · crearMaestrosCutover · primerEventoPostCorte):
+proceso-p16-cutover-breeder.spec.ts                          1      0        0     OK (21.5s)
+proceso-p16-cutover-broiler.spec.ts                          1      0        0     OK (16.6s)
+proceso-p16-cutover-grandparent.spec.ts                      1      0        0     OK (17.6s)
+proceso-p16b-cutover-breeder-transferencias-historicas.spec.ts 1    0        0     OK (20.6s)
+proceso-spec019-cutover-grandparent-v3-transferencias.spec.ts 4     0        0     OK (31.9s)
+
+--------------------------------------------------------------------------------
+5 · OBSERVACIONES
+--------------------------------------------------------------------------------
+· Ningún fallo quedó atribuido a un flake preexistente: todos los rojos de la línea base
+  se reprodujeron de forma determinista y desaparecieron con el cambio de datos/selector.
+· El único cambio de comportamiento esperado de DEC-04 en la suite es el orden de reglas:
+  una carga con cantidad y sin incubadora responde ahora 400 RR-37 (antes llegaba a BR-03
+  o a CUTOVER_BALANCE_INCOMPLETE). Por eso los specs que esperaban esas reglas declaran la
+  máquina, en lugar de cambiar la regla esperada.
+· El arnés imprime un aviso de entorno (`passlib`/`bcrypt`: «error reading bcrypt version»)
+  y un `StarletteDeprecationWarning` de `HTTP_422_UNPROCESSABLE_ENTITY`: son ruido
+  preexistente del entorno y no afectan a los resultados.
+· `backend/tests/test_b1_dec04_machine_required.py` (cambios sin commitear del orquestador)
+  no fue modificado ni ejecutado en esta tarea; no se hizo commit, push, rama ni `git add`.
+================================================================================

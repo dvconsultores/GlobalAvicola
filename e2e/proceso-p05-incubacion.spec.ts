@@ -14,7 +14,7 @@
 import { test, expect } from '@playwright/test'
 import {
   API, cabeceraAdmin, cabeceraAdminEnOtraEmpresa, cabeceraAprobador, cabeceraOtraEmpresa,
-  crearEscenario, crearMaestros, empresaActiva, hoy, registrar, saldoEnIncubadora,
+  crearEscenario, crearMaestros, crearMaquinasDePlanta, empresaActiva, hoy, registrar, saldoEnIncubadora,
 } from '../test-support/e2e-api'
 
 const P = 'P05'
@@ -23,6 +23,8 @@ test.describe('P-05 · Incubación', () => {
   test('HAPPY PATH · recepción de huevos y carga de incubadora dentro de lo recibido', async ({ request }) => {
     const cab = await cabeceraAdmin(request)
     const esc = await crearEscenario(request, cab, P, 'hatchery')
+    // `DEC-04` (`RR-37`): la carga declara la incubadora de la planta del evento.
+    const maquinas = await crearMaquinasDePlanta(request, cab, P)
 
     expect(await saldoEnIncubadora(request, cab, esc.lotId), 'lote nuevo sin huevos').toBe(0)
 
@@ -38,7 +40,7 @@ test.describe('P-05 · Incubación', () => {
       lot_id: esc.lotId, farm_id: esc.farmId, house_id: esc.houseId,
       event_type: 'incubation_load', event_date: hoy(),
       hatchery_params: [
-        { quantity_loaded: 800, temperature: 37.6, humidity: 55, co2: 0.4, turning: true },
+        { incubator_id: maquinas.incubatorId, quantity_loaded: 800, temperature: 37.6, humidity: 55, co2: 0.4, turning: true },
       ],
     })
     expect(carga.status(), await carga.text()).toBe(201)
@@ -61,15 +63,17 @@ test.describe('P-05 · Incubación', () => {
     const cab = await cabeceraAdmin(request)
     const esc = await crearEscenario(request, cab, P, 'hatchery')
     await crearMaestros(request, cab, P)
+    // `DEC-04` (`RR-37`): la carga declara la incubadora y la transferencia la nacedora de la planta.
+    const maquinas = await crearMaquinasDePlanta(request, cab, P)
     const comun = { lot_id: esc.lotId, farm_id: esc.farmId, house_id: esc.houseId, event_date: hoy() }
 
     const pasos: Array<[string, any]> = [
       ['hatchery_inspection', { inspection_details: [{ parameter: 'temperatura', value: '24' }] }],
       ['egg_reception_hatchery', { egg_movements: [{ egg_type: 'fertile', quantity: 1000 }] }],
       ['egg_classification', { egg_movements: [{ egg_type: 'fertile', quantity: 950, classification_date: hoy() }] }],
-      ['incubation_load', { hatchery_params: [{ quantity_loaded: 900, temperature: 37.6, humidity: 55, co2: 0.4, turning: true }] }],
+      ['incubation_load', { hatchery_params: [{ incubator_id: maquinas.incubatorId, quantity_loaded: 900, temperature: 37.6, humidity: 55, co2: 0.4, turning: true }] }],
       ['ovoscopy', { egg_movements: [{ egg_type: 'infertile', quantity: 50 }] }],
-      ['transfer_to_hatcher', { hatchery_params: [{ quantity_transferred: 850, temperature: 36.9, humidity: 65 }] }],
+      ['transfer_to_hatcher', { hatchery_params: [{ hatcher_id: maquinas.hatcherId, quantity_transferred: 850, temperature: 36.9, humidity: 65 }] }],
       // `BR-21` (`GA-REM-021-C` / `B13`): sanos + débiles explícitos (Σ ≤ nacidos).
       ['birth_registration', { bird_movements: [{ sex: 'mixed', quantity: 800 }],
                                chicks_healthy: 780, chicks_weak: 20 }],
@@ -90,6 +94,8 @@ test.describe('P-05 · Incubación', () => {
   test('NEGATIVE PATH · BR-03 rechaza cargar más de lo recibido', async ({ request }) => {
     const cab = await cabeceraAdmin(request)
     const esc = await crearEscenario(request, cab, P, 'hatchery')
+    // `DEC-04` (`RR-37`): con la incubadora declarada, la regla que evalúa el exceso es BR-03.
+    const maquinas = await crearMaquinasDePlanta(request, cab, P)
 
     await registrar(request, cab, {
       lot_id: esc.lotId, farm_id: esc.farmId, house_id: esc.houseId,
@@ -100,7 +106,7 @@ test.describe('P-05 · Incubación', () => {
     const exceso = await registrar(request, cab, {
       lot_id: esc.lotId, farm_id: esc.farmId, house_id: esc.houseId,
       event_type: 'incubation_load', event_date: hoy(),
-      hatchery_params: [{ quantity_loaded: 501, temperature: 37.6, humidity: 55 }],
+      hatchery_params: [{ incubator_id: maquinas.incubatorId, quantity_loaded: 501, temperature: 37.6, humidity: 55 }],
     })
     expect(exceso.status()).toBe(400)
     const cuerpo = await exceso.json()
@@ -114,11 +120,13 @@ test.describe('P-05 · Incubación', () => {
   test('VALIDATION · sin recepción previa no puede cargarse la incubadora', async ({ request }) => {
     const cab = await cabeceraAdmin(request)
     const esc = await crearEscenario(request, cab, P, 'hatchery')
+    // `DEC-04` (`RR-37`): con la incubadora declarada, la regla que rechaza es BR-03.
+    const maquinas = await crearMaquinasDePlanta(request, cab, P)
 
     const sinRecepcion = await registrar(request, cab, {
       lot_id: esc.lotId, farm_id: esc.farmId, house_id: esc.houseId,
       event_type: 'incubation_load', event_date: hoy(),
-      hatchery_params: [{ quantity_loaded: 10, temperature: 37.6, humidity: 55 }],
+      hatchery_params: [{ incubator_id: maquinas.incubatorId, quantity_loaded: 10, temperature: 37.6, humidity: 55 }],
     })
     expect(sinRecepcion.status()).toBe(400)
     expect((await sinRecepcion.json()).rule).toBe('BR-03')
@@ -186,6 +194,8 @@ test.describe('P-05 · Incubación', () => {
   test('AUDIT · la carga de incubadora conserva sus parámetros y su autor', async ({ request }) => {
     const cab = await cabeceraAdmin(request)
     const esc = await crearEscenario(request, cab, P, 'hatchery')
+    // `DEC-04` (`RR-37`): la carga declara la incubadora de la planta del evento.
+    const maquinas = await crearMaquinasDePlanta(request, cab, P)
     await registrar(request, cab, {
       lot_id: esc.lotId, farm_id: esc.farmId, house_id: esc.houseId,
       event_type: 'egg_reception_hatchery', event_date: hoy(),
@@ -194,7 +204,7 @@ test.describe('P-05 · Incubación', () => {
     const r = await registrar(request, cab, {
       lot_id: esc.lotId, farm_id: esc.farmId, house_id: esc.houseId,
       event_type: 'incubation_load', event_date: hoy(),
-      hatchery_params: [{ quantity_loaded: 300, temperature: 37.8, humidity: 56, co2: 0.5 }],
+      hatchery_params: [{ incubator_id: maquinas.incubatorId, quantity_loaded: 300, temperature: 37.8, humidity: 56, co2: 0.5 }],
     })
     expect(r.status(), await r.text()).toBe(201)
 

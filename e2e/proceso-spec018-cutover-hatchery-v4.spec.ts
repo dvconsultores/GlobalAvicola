@@ -579,9 +579,11 @@ test('E2E-V4-06 BR-03 post-corte: con 300 no incubables el saldo es 700 (no 1 00
   await cicloDeAprobacion(request, batch.id)
   const lotId = await loteDe(request, batch.id, ref)
 
+  // `DEC-04` (`RR-37`): la carga declara la incubadora de la planta del escenario; así la regla que
+  // decide sobre el saldo es `BR-03`.
   const cargar = (cantidad: number) => request.post(`${API}/operations`, { headers: cab, data: {
     lot_id: lotId, event_type: 'incubation_load', event_date: haceDias(7),
-    hatchery_params: [{ quantity_loaded: cantidad }],
+    hatchery_params: [{ incubator_id: maestros.incubatorId, quantity_loaded: cantidad }],
   } })
 
   // 701 sobre 700 disponibles: rechazado por BR-03, y el mensaje declara el saldo YA descontado.

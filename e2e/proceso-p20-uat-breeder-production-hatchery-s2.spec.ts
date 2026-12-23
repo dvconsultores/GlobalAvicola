@@ -61,13 +61,24 @@ async function sinTextoCrudo(page: any) {
 }
 
 // Etiquetas visibles en el formulario (locale `es`): la planta es `masters.hatcheries`
-// («Incubadoras») y la máquina de carga es `operations.incubator` («Incubadora»).
+// («Incubadoras») y la máquina de carga es `operations.incubator` («Incubadora», con la marca
+// de obligatorio que `DEC-04`/`RR-37` añadió: el `<label>` dice «Incubadora *»).
 const ETIQUETA_PLANTA = 'Incubadoras'
 const ETIQUETA_MAQUINA = 'Incubadora'
 
-/** Raíz del `SearchSelect` que sigue a la etiqueta indicada dentro del formulario. */
+/**
+ * Raíz del `SearchSelect` que sigue a la etiqueta indicada dentro del formulario.
+ *
+ * `DEC-04` (`RR-37`): la etiqueta de la máquina lleva ahora la marca de obligatorio
+ * (`«Incubadora *»`, un `<span aria-hidden="true">`), de modo que la comparación exacta de
+ * `normalize-space(.)` dejaba de encontrarla. Se descarta el asterisco antes de normalizar: la
+ * etiqueta de planta («Incubadoras») y cualquier otra que solo lo contenga como prefijo —p. ej.
+ * «Incubadora destino» del despacho de huevos— siguen sin coincidir.
+ */
 function control(page: any, etiqueta: string) {
-  return page.locator(`xpath=//label[normalize-space(.)="${etiqueta}"]/following-sibling::div[1]`).first()
+  return page.locator(
+    `xpath=//label[normalize-space(translate(., '*', ''))="${etiqueta}"]/following-sibling::div[1]`,
+  ).first()
 }
 
 async function abrirSelect(page: any, etiqueta: string) {

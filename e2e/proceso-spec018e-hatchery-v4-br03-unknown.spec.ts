@@ -97,9 +97,11 @@ test('E2E-BR03-01 «sucio» vacío bloquea BR-03 hasta la corrección gobernada;
   expect(typeof openingId).toBe('number')
 
   // ── 4 · nueva carga ⇒ DENY con mensaje funcional (sin nombres técnicos) ──
+  // `DEC-04` (`RR-37`): la carga declara la incubadora de la planta del escenario; así la regla que
+  // decide sobre el saldo es la del saldo incompleto (`CUTOVER_BALANCE_INCOMPLETE`) o `BR-03`.
   const cargar = (cantidad: number) => request.post(`${API}/operations`, { headers: cab, data: {
     lot_id: lotId, event_type: 'incubation_load', event_date: haceDias(7),
-    hatchery_params: [{ quantity_loaded: cantidad }],
+    hatchery_params: [{ incubator_id: maestros.incubatorId, quantity_loaded: cantidad }],
   } })
   const bloqueada = await cargar(1)
   const cuerpoBloqueo = JSON.parse(await bloqueada.text())

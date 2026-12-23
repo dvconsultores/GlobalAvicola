@@ -22,7 +22,7 @@ anteriores no se debilitan: `SPEC 021 B5` (`BR-07`: máquina
 informada activa y de la planta declarada) y el aislamiento de maestros por empresa
 (`verificar_catalogos_del_evento`, también `BR-07`) se aplican antes.
 
-Casos: `DEC04-01..15`.
+Casos: `DEC04-01..17`.
 """
 
 from __future__ import annotations
@@ -30,10 +30,10 @@ from __future__ import annotations
 import uuid
 
 import pytest
-from sqlalchemy import func, select
+from sqlalchemy import func, select, text
 
 from app import database
-from app.masters.models import BirdTypeEnum, Hatchery, Incubator, Lot, LotStatus
+from app.masters.models import BirdTypeEnum, Hatcher, Hatchery, Incubator, Lot, LotStatus
 from app.operations.models import EventType, OperationalEvent
 from tests.cutover_v2_fixtures import preparar
 from tests.test_uat_s2_owner_decisions_a import _detalle, _evento_historico
@@ -114,6 +114,73 @@ async def _planta_b(seeded_ids) -> int:
         s.add(otra)
         await s.commit()
         return otra.id
+
+
+async def _planta_nueva(seeded_ids, etiqueta: str) -> int:
+    """Otra planta de la **misma** empresa del test, con nombre y código únicos.
+
+    Es la planta que solo puede aparecer en la fila persistida si la derivación mira la tabla
+    de máquinas que toca: ninguna otra planta del test la comparte.
+    """
+    async with database.async_session() as s:
+        planta = Hatchery(company_id=seeded_ids["company_id"],
+                          name=f"DEC04 Planta {etiqueta} {uuid.uuid4().hex[:4]}",
+                          code=f"DEC04-{etiqueta}-{uuid.uuid4().hex[:4]}", is_active=True)
+        s.add(planta)
+        await s.commit()
+        return planta.id
+
+
+async def _maquina_con_id_propio(modelo, tabla_rival, planta: int,
+                                 etiqueta: str) -> tuple[int, list[int]]:
+    """Una máquina de la planta cuyo `id` **no existe** en la otra tabla de máquinas.
+
+    Incubadoras y nacedoras viven en tablas distintas con secuencias propias: la primera
+    nacedora que se crea puede caer en un id que ya es de una incubadora, y entonces una
+    derivación que consultase la tabla equivocada acertaría por casualidad. Se crean máquinas
+    de relleno hasta que una quede fuera del rango de la otra tabla —el bucle termina porque
+    cada alta avanza la secuencia y los ids de la tabla rival están acotados—.
+
+    Devuelve `(id, ids_creados)`: el relleno también se limpia al final de la prueba.
+    """
+    creadas: list[int] = []
+    async with database.async_session() as s:
+        while True:
+            maquina = modelo(hatchery_id=planta, capacity=1000, is_active=True,
+                             name=f"DEC04 {etiqueta} {uuid.uuid4().hex[:6]}")
+            s.add(maquina)
+            await s.flush()
+            creadas.append(maquina.id)
+            ocupado = (await s.execute(
+                select(tabla_rival.id).where(tabla_rival.id == maquina.id))).first()
+            if ocupado is None:
+                await s.commit()
+                return maquina.id, creadas
+
+
+async def _borrar_lo_creado(eventos: list[int], nacedoras: list[int], incubadoras: list[int],
+                            plantas: list[int]) -> None:
+    """Retira lo que el caso creó, de hijos a padres (`FOREIGN KEY`).
+
+    El resto del archivo deja sus filas en la base desechable; lo que se crea **a medida**
+    para `DEC04-17` —planta, máquinas y el evento que las referencia— se borra para no dejar
+    maestros nuevos al siguiente caso.
+    """
+    if not (eventos or nacedoras or incubadoras or plantas):
+        return
+    async with database.async_session() as s:
+        if eventos:
+            for tabla in ("operational_alerts", "hatchery_params"):
+                await s.execute(text(f"DELETE FROM {tabla} WHERE event_id = ANY(:ids)"),
+                                {"ids": eventos})
+            await s.execute(text("DELETE FROM operational_events WHERE id = ANY(:ids)"),
+                            {"ids": eventos})
+        for tabla, ids in (("hatchers", nacedoras), ("incubators", incubadoras),
+                           ("hatcheries", plantas)):
+            if ids:
+                await s.execute(text(f"DELETE FROM {tabla} WHERE id = ANY(:ids)"),
+                                {"ids": list(ids)})
+        await s.commit()
 
 
 # ══════════════════════════════════════════════════════════════════════════════
@@ -409,3 +476,113 @@ async def test_dec04_15_la_edicion_no_transporta_hatchery_params_y_el_legado_sig
     detalle = await _detalle(client, auth_headers, event_id)
     assert detalle["observations"] == "Carga legada revisada en planta"
     assert detalle["hatchery_params"] == [], "la carga histórica no se reescribe"
+
+
+# ══════════════════════════════════════════════════════════════════════════════
+#  Orden de las reglas y planta derivada del **tipo** de máquina
+# ══════════════════════════════════════════════════════════════════════════════
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("cantidad", [0, -5])
+async def test_dec04_16_transferencia_sin_cantidad_y_sin_nacedora_responde_por_la_cantidad(
+        client, auth_headers, seeded_ids, cantidad):
+    """`DEC04-16`: sin cantidad, la transferencia responde por la cantidad (`HS1-B4`), no por `RR-37`.
+
+    Orden de `validate_minimos_de_incubadora` en la rama `transfer_to_hatcher`: primero el dato
+    sin el cual la fila no dice nada —cuántos huevos se transfieren, `HS1-B4`— y solo con la
+    cantidad ya informada la máquina de la planta (`RR-37`). Quien registra una transferencia
+    vacía recibe la petición del dato que falta antes que la de la nacedora: pedirle la máquina
+    de una fila que no transfiere nada escondería la causa real del rechazo.
+
+    Este es el único caso que distingue las dos ordenaciones: con cantidad positiva `HS1-B4` ya
+    está superada y las dos ordenaciones dan `RR-37` (`DEC04-07`). La fila no declara nacedora
+    a propósito —es la que `RR-37` reclamaría— para que el orden se note.
+
+    Con `-5` la fila **no llega** a la regla: el contrato de entrada rechaza las cantidades
+    negativas con `422` («las cantidades no pueden ser negativas»), igual que en
+    `test_uat_hatchery_s1_validations.test_transferencia_necesita_cantidad_positiva`, que solo
+    afirma «rechazado» (`400` o `422`). Se afirma el comportamiento real: en ninguno de los dos
+    casos el rechazo habla de la nacedora.
+    """
+    lote = await _lote_de_planta("DEC04-16", seeded_ids)
+
+    r = await _transferencia(client, auth_headers, lote, [{"quantity_transferred": cantidad}])
+    if cantidad < 0:
+        assert r.status_code == 422, r.text
+        assert "no pueden ser negativas" in r.text, r.text
+    else:
+        await _rechazo(r, "Indique la cantidad de huevos transferidos (mayor que cero)", "HS1-B4")
+    assert REGLA not in r.text, "el rechazo no habla de la nacedora"
+    assert await _eventos_del_lote(lote, EventType.TRANSFER_TO_HATCHER) == 0, "un rechazo no escribe"
+
+
+@pytest.mark.asyncio
+async def test_dec04_16_carga_sin_cantidad_y_sin_incubadora_sigue_pidiendo_la_incubadora(
+        client, auth_headers, seeded_ids):
+    """`DEC04-16` (espejo en la carga): aquí gana `RR-37`, y la cantidad se reclama después.
+
+    `validate_minimos_de_incubadora` no tiene rama de cantidad para la carga: la cantidad la
+    valida `BR-03` en `validate_incubation_load`, que corre **después**. Una carga con
+    `quantity_loaded: 0` y sin incubadora responde por tanto `RR-37`
+    —comportamiento actual, afirmado aquí tal cual y coincidente con `DEC04-11`—; si algún día
+    la carga estrena rama de cantidad, este caso lo dirá.
+    """
+    ids = await preparar(seeded_ids)
+    lote = await _lote_con_huevos(client, auth_headers, seeded_ids, ids, "16")
+
+    r = await _carga(client, auth_headers, lote, [{"quantity_loaded": 0}])
+    await _rechazo(r, MENSAJE_CARGA)
+    assert await _eventos_del_lote(lote, EventType.INCUBATION_LOAD) == 0, "un rechazo no escribe"
+
+
+@pytest.mark.asyncio
+async def test_dec04_17_la_planta_de_la_nacedora_se_deriva_de_la_tabla_de_nacedoras(
+        client, auth_headers, seeded_ids):
+    """`DEC04-17`: la planta se deriva de la tabla de **la máquina que la fila informa**.
+
+    `_planta_de_la_maquina` busca el `hatcher_id` en `hatchers` y el `incubator_id` en
+    `incubators`. La nacedora vive en una planta B distinta de la planta de la incubadora del
+    test y su id no existe en `incubators`: una derivación que consultase la tabla equivocada
+    —el `hatcher_id` leído como si fuera una incubadora— no encontraría planta y dejaría la
+    fila sin `hatchery_id`, en vez de con la planta B.
+    """
+    lote = await _lote_de_planta("DEC04-17", seeded_ids)
+    planta_b = await _planta_nueva(seeded_ids, "B")
+    nacedora, relleno = await _maquina_con_id_propio(Hatcher, Incubator, planta_b, "NAC-B")
+    evento = None
+    try:
+        r = await _transferencia(client, auth_headers, lote,
+                                 [{"hatcher_id": nacedora, "quantity_transferred": 50}])
+        assert r.status_code == 201, r.text
+        evento = r.json()["id"]
+        fila = (await _detalle(client, auth_headers, evento))["hatchery_params"][0]
+        assert fila["hatchery_id"] == planta_b, fila
+        assert fila["hatcher_id"] == nacedora, fila
+    finally:
+        await _borrar_lo_creado([evento] if evento else [], relleno, [], [planta_b])
+
+
+@pytest.mark.asyncio
+async def test_dec04_17_la_planta_de_la_incubadora_se_deriva_de_la_tabla_de_incubadoras(
+        client, auth_headers, seeded_ids):
+    """`DEC04-17` (espejo en la carga): la incubadora manda en su propia tabla.
+
+    Incubadora en la planta C, con un id que no existe en `hatchers`, y la fila sin
+    `hatchery_id`: la planta persistida es la C. Una derivación que buscase el `incubator_id`
+    entre las nacedoras dejaría la planta en `NULL`.
+    """
+    ids = await preparar(seeded_ids)
+    lote = await _lote_con_huevos(client, auth_headers, seeded_ids, ids, "17")
+    planta_c = await _planta_nueva(seeded_ids, "C")
+    incubadora, relleno = await _maquina_con_id_propio(Incubator, Hatcher, planta_c, "INC-C")
+    evento = None
+    try:
+        r = await _carga(client, auth_headers, lote,
+                         [{"incubator_id": incubadora, "quantity_loaded": 50}])
+        assert r.status_code == 201, r.text
+        evento = r.json()["id"]
+        fila = (await _detalle(client, auth_headers, evento))["hatchery_params"][0]
+        assert fila["hatchery_id"] == planta_c, fila
+        assert fila["incubator_id"] == incubadora, fila
+    finally:
+        await _borrar_lo_creado([evento] if evento else [], [], relleno, [planta_c])

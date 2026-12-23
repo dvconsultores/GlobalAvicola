@@ -204,9 +204,11 @@ test('E2E-OD02-01 flujo completo: instrucción nueva, fosa pre-carga, saldo 800,
   await page.screenshot({ path: `${PNG}/od02_01_reconciliacion.png`, fullPage: true })
 
   // BR-03 operativo: el saldo con el que se carga ya descontó no incubables y fosa ⇒ 801 no, 800 sí.
+  // `DEC-04` (`RR-37`): la carga declara la incubadora de la planta del escenario; así la regla que
+  // decide sobre el saldo es `BR-03`.
   const cargar = (cantidad: number) => request.post(`${API}/operations`, { headers: cab, data: {
     lot_id: lotId, event_type: 'incubation_load', event_date: haceDias(7),
-    hatchery_params: [{ quantity_loaded: cantidad }],
+    hatchery_params: [{ incubator_id: maestros.incubatorId, quantity_loaded: cantidad }],
   } })
   const excede = await cargar(801)
   const textoExcede = await excede.text()

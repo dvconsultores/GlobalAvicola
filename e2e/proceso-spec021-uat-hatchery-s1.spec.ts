@@ -114,8 +114,10 @@ test('cadena · clasificación, carga, ovoscopia, transferencia, nacimiento y de
   }
   expect(await saldoEnIncubadora(request, cab, esc.lotId)).toBe(100)
 
+  // `DEC-04` (`RR-37`): con la incubadora de la planta declarada, la regla que rechaza el exceso es BR-03.
   const exceso = await registrar(request, cab, {
-    ...comun(), event_type: 'incubation_load', hatchery_params: [{ quantity_loaded: 101 }],
+    ...comun(), event_type: 'incubation_load',
+    hatchery_params: [{ hatchery_id: planta.id, incubator_id: incubadora.id, quantity_loaded: 101 }],
   })
   expect(exceso.status()).toBe(400)
   expect((await exceso.json()).rule).toBe('BR-03')

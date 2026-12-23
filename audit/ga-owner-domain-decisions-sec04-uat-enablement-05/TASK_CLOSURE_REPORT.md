@@ -1,6 +1,6 @@
 # TASK CLOSURE REPORT — GA-OWNER-DOMAIN-DECISIONS-SEC04-UAT-ENABLEMENT-05
 
-**Fecha:** 22-12-2026 · **Proyecto:** Global Avícola · **Resultado:** documentación y seguridad de pruebas completas; **la contención SEC-04-01 C-1/C-2 fue autorizada por la propietaria y quedó aplicada en `develop`**; el 22-12-2026 se aplicaron además, a petición de la propietaria, lo recomendado que no requiere ratificación de dominio: el **seguimiento de frontend** (`9215a09`) y la **contención menor C-3** (`ab05da2`); y ese mismo día la propietaria **ratificó DEC-12 y la parte común de DEC-09**, que quedaron **implementadas en `develop`** (`e2b15db`, fase B1, sin migración). El resto de las decisiones de dominio (DEC-02, 04, 06, 08, 10, 11, 13, DEC-14 y la parte `KNOWN_ZERO` de DEC-09) y la recuperación de UAT quedan pendientes de personas externas a esta sesión.
+**Fecha:** 22-12-2026 · **Proyecto:** Global Avícola · **Resultado:** documentación y seguridad de pruebas completas; **la contención SEC-04-01 C-1/C-2 fue autorizada por la propietaria y quedó aplicada en `develop`**; el 22-12-2026 se aplicaron además, a petición de la propietaria, lo recomendado que no requiere ratificación de dominio: el **seguimiento de frontend** (`9215a09`) y la **contención menor C-3** (`ab05da2`); y ese mismo día la propietaria **ratificó DEC-12 y la parte común de DEC-09**, que quedaron **implementadas en `develop`** (`e2b15db`, fase B1, sin migración); el **23-12-2026 ratificó DEC-04** («ratifico», por mensaje en la sesión), **implementada en `develop`** en `d2c4a3c` (`RR-37`, sin migración), con lo que la fase B1 queda **COMPLETADA salvo el `KNOWN_ZERO` de DEC-09**. El resto de las decisiones de dominio (DEC-02, 06, 08, 10, 11, 13, DEC-14, la parte `KNOWN_ZERO`/alternativa B de DEC-09 y el tope de transferencia) y la recuperación de UAT quedan pendientes de personas externas a esta sesión.
 
 ## Repository
 
@@ -14,18 +14,19 @@ TEST_EVIDENCE_COMMIT_C1C2 = af0a403210d15953a243cce75bec80ee8bec8423  (pruebas y
 IMPLEMENTATION_COMMIT_FRONTEND = 9215a09d95bfbf44b9d3b9ef695030451302faec  (seguimiento en frontend: razas y fases de solo lectura para quien no es SuperAdmin; MasterListPage y locales es/en)
 IMPLEMENTATION_COMMIT_C3 = ab05da2d191a178dc54121e5793432280344479a  (contención SEC-04-01 C-3 en backend/app/lots/service.py)
 IMPLEMENTATION_COMMIT_B1 = e2b15dbbe4bd0124beec278ce23041712a6efe1f  (fase B1: DEC-12 y parte común de DEC-09; backend/app/operations/validators.py, service.py y frontend de operaciones; sin migración)
+IMPLEMENTATION_COMMIT_B1_DEC04 = d2c4a3c  (fase B1, DEC-04 ratificada el 23-12-2026: máquina obligatoria en carga y transferencia, RR-37; backend/app/operations/{validators.py,service.py} y frontend/src/pages/operations/{operationPayload.ts,OperationFormPage.tsx} más locales es/en; sin migración)
 FINAL_SHA = véase el informe de la conversación (un archivo no puede contener su propio SHA)
 REMOTE_DEVELOP_SHA / REMOTE_SHA_MATCH = véase el informe de la conversación
 MAIN_SHA = 81ef5c795c34d8bea9ea568bed1134c026f66842  (sin cambios)
 ```
 
-## Decisiones (DEC-12 y la parte común de DEC-09 ratificadas e implementadas el 22-12-2026; las demás, pendientes)
+## Decisiones (DEC-12 y la parte común de DEC-09 ratificadas e implementadas el 22-12-2026, y DEC-04 el 23-12-2026; las demás, pendientes)
 
 Hallazgo previo: **ninguna de las nueve queda resuelta por un contrato ya aprobado** (`FICHAS_CONSOLIDADAS_V2.md` §1). Detalle por fila en `MATRIZ_APROBACION_V2.csv`.
 
 ```text
 DEC02: RECOMMENDATION = fase 1 correcciones gobernadas de huevos no aprobados · APPROVED_CONTRACT = NONE (choca con GA-REM-005 y OD-19 §18) · CLIENT_CONFIRMATION_REQUIRED = SI · OWNER_RATIFICATION = PENDING · IMPLEMENTATION_READY = NO
-DEC04: RECOMMENDATION = incubadora en carga / nacedora en transferencia, de la planta del evento, solo nuevos · APPROVED_CONTRACT = NONE (SPEC 021 B5 solo diseño) · CLIENT_CONFIRMATION_REQUIRED = SI · PENDING · NO
+DEC04: RECOMMENDATION = incubadora en carga / nacedora en transferencia, de la planta del evento, solo nuevos · APPROVED_CONTRACT = NONE (SPEC 021 B5 solo diseño) · CLIENT_CONFIRMATION_REQUIRED = SI (máquinas cargadas en el maestro de todas las plantas; eventual excepción «máquina no identificada», hoy inexistente) · OWNER_RATIFICATION = RATIFIED 23-12-2026 · IMPLEMENTATION_READY = YES · IMPLEMENTED en d2c4a3c (RR-37); el TOPE DE TRANSFERENCIA sigue PENDING (no ratificado ni implementado)
 DEC06: RECOMMENDATION = destino por tipo: granja propia (fase 1) o externo catalogado (fase 2) · APPROVED_CONTRACT = PARTIAL_ADJACENT (OD-10.b entre unidades) · CLIENT_CONFIRMATION_REQUIRED = SI · PENDING · NO
 DEC08: RECOMMENDATION = planta como ubicación del lote de incubadora (columna opcional) · APPROVED_CONTRACT = NONE · SI · PENDING · NO
 DEC09: RECOMMENDATION = UNKNOWN rechazado; KNOWN_ZERO solo si el proceso lo confirma; POSITIVE válida · APPROVED_CONTRACT = NONE (analogías UNKNOWN y RR-29) · SI · OWNER_RATIFICATION = RATIFIED 22-12-2026 SOLO EN LA PARTE COMÚN (rechazar una recolección sin ninguna cantidad informada) e IMPLEMENTED en e2b15db (RR-36) · KNOWN_ZERO y alternativa B («al menos una cantidad > 0»): PENDING y NO implementadas · el cero explícito sigue aceptado
@@ -43,7 +44,7 @@ DEC14: RECOMMENDATION = contención C-1/C-2 y después modelo A (plataforma) o C
 ## Fase B1 ejecutada (22-12-2026)
 
 ```text
-PHASE_B1 = PARCIAL · COMPLETAS: DEC-12 y parte común de DEC-09 · PENDIENTES: DEC-04 (no ratificada) y KNOWN_ZERO / alternativa B de DEC-09
+PHASE_B1 = PARCIAL el 22-12-2026 · COMPLETAS: DEC-12 y parte común de DEC-09 · PENDIENTES entonces: DEC-04 (no ratificada) y KNOWN_ZERO / alternativa B de DEC-09  [DEC-04 se completó el 23-12-2026: véase «Fase B1 — DEC-04 ejecutada»]
 IMPLEMENTATION_SHA_B1 = e2b15dbbe4bd0124beec278ce23041712a6efe1f  (develop, sin migración)
 NEW_MIGRATIONS_B1 = 0
 RULE_CODES = RR-35 (inspección de transporte sin contenido válido) · RR-36 (recolección sin ninguna cantidad informada) — códigos nuevos, elegidos y registrados en este trabajo
@@ -74,7 +75,47 @@ B1_FULL_REGRESSION_FRONTEND = PASS  (vitest run completo: 140 archivos, 903 pass
 
 - La **lista de parámetros de inspección que deberían ser obligatorios** sigue pendiente de que el cliente la confirme; hoy **ninguno** es obligatorio.
 - La **unidad** del campo reutilizado `transport_density` en el despacho de huevos: el rótulo es «Huevos por bandeja» con rango 0–1000, pensado para aves/m². Es una reutilización, no una decisión de dominio nueva; queda anotada.
-- `KNOWN_ZERO`, la alternativa B, DEC-04 y las demás decisiones siguen `PENDING`.
+- `KNOWN_ZERO`, la alternativa B, DEC-04 y las demás decisiones seguían `PENDING` el 22-12-2026; **DEC-04 se ratificó e implementó el 23-12-2026** (`d2c4a3c`, `RR-37`; véase la sección «Fase B1 — DEC-04 ejecutada»), y `KNOWN_ZERO`, la alternativa B y las demás siguen `PENDING`.
+
+## Fase B1 — DEC-04 ejecutada (23-12-2026)
+
+```text
+PHASE_B1 = COMPLETADA salvo el KNOWN_ZERO de DEC-09 · DEC-12 y parte común de DEC-09 el 22-12-2026 (e2b15db) · DEC-04 COMPLETA el 23-12-2026
+IMPLEMENTATION_SHA_B1_DEC04 = d2c4a3c  (develop, sin migración, sin cambio de esquema)
+NEW_MIGRATIONS_B1_DEC04 = 0
+RULE_CODES_DEC04 = RR-37 (nuevo): «Seleccione la incubadora de la planta para registrar la carga de incubación» / «Seleccione la nacedora de la planta para registrar la transferencia a nacedora»
+PENDING_AFTER_DEC04 = tope de transferencia (no ratificado ni implementado) · alternativa C · DEC-02, DEC-06, DEC-08, DEC-10, DEC-11, DEC-13, DEC-14 · KNOWN_ZERO/alternativa B de DEC-09
+```
+
+**Hecho ratificado (23-12-2026, mensaje en la sesión: «ratifico»).** La propietaria, a través de la responsable técnica, ratificó **DEC-04 tal como constaba en las fichas**: la carga a incubadora exige **incubadora** y la transferencia a nacedora exige **nacedora** de la **planta del evento**, para **registros nuevos** y **sin retroactividad** (legado, carga inicial/cutover y edición no cambian; el contrato de edición no transporta `hatchery_params`), incubadora y nacedora **no intercambiables**, planta **derivada de la máquina** si el evento no la indica, y **sin «máquina no identificada»**. Con esta ratificación quedan ratificadas **DEC-12, la parte común de DEC-09 y DEC-04**.
+
+**Implementado en `d2c4a3c` (`develop`, sin migración).**
+
+- `backend/app/operations/validators.py`: `exigir_maquina_en_las_filas` y el código de regla nuevo **`RR-37`** con sus dos mensajes. Orden de reglas: en la transferencia, `RR-37` se evalúa **después** de `HS1-B4` (una transferencia sin cantidad sigue respondiendo por la cantidad); en la carga con cantidad 0 y sin incubadora gana `RR-37`; `BR-07` y el aislamiento por empresa (tenancy) **ganan** sobre `RR-37`.
+- `backend/app/operations/service.py`: en el alta, la planta (`hatchery_id`) se **deriva de la máquina** cuando el evento no la indica.
+- Frontend: `frontend/src/pages/operations/operationPayload.ts` (`errorDeMaquinaObligatoria`), `frontend/src/pages/operations/OperationFormPage.tsx` (compuerta y marca de obligatorio «Incubadora *» / «Nacedora *») y `frontend/public/locales/{es,en}/translation.json`.
+- **Sin retroactividad:** los eventos legados y de carga inicial/cutover sin máquina siguen legibles y operables; la edición no reevalúa `RR-37` porque el contrato de edición no transporta `hatchery_params`.
+
+**Pruebas.**
+
+```text
+DEC04_BACKEND_TARGETED = PASS  (backend/tests/test_b1_dec04_machine_required.py: 20 casos — 15 en d2c4a3c + DEC04-16 y DEC04-17 añadidos tras la mutación; 20 passed al reejecutar el archivo)
+DEC04_FRONTEND_TARGETED = PASS  (frontend/src/pages/operations/__tests__/b2.dec04.machineRequired.test.tsx: 18 casos; evidencia B2-dec04-frontend-targeted.log)
+DEC04_EXISTING_TESTS_ADAPTED = 13 archivos, SOLO en datos de montaje, sin debilitar aserciones: backend 11 (test_cutover_hatchery_v4, test_cutover_hatchery_v4_br03_unknown, test_cutover_v2_continuity, test_cutover_v2_red, test_edit_cancel_balance, test_egg_incubation_concurrency, test_egg_type_availability, test_kpi_hatchery, test_r194_hatchery_controls, test_tenancy_masters_certification_04, test_uat_hatchery_s1_validations) y frontend 2 (uatHS1.hatcheryForm, r194.hatcheryChain); ninguna prueba codificaba «la carga sin máquina se acepta» como regla de dominio
+DEC04_MUTATIONS = 14 aplicadas (8 backend, 6 frontend) · 12 KILLED de inmediato · 2 SURVIVED (B-M6, orden RR-37 vs HS1-B4; B-M8, derivación de la planta desde la tabla de nacedoras) -> cerradas con DEC04-16 y DEC04-17 -> 14/14 KILLED; evidencia B2-mutaciones.log
+DEC04_FULL_REGRESSION_BACKEND = PASS  (arnés completo: 2428 passed, 60 skipped, 0 failed, 35 min 52 s; antes 2413, más los 15 nuevos de d2c4a3c; DEC04-16/17 se verificaron después con la suite del archivo: 20 passed; evidencia S12-regresion-completa-dec04.log)
+DEC04_FULL_REGRESSION_FRONTEND = PASS  (vitest run completo: 141 archivos, 921 passed + 1 skipped; npx tsc -b rc=0; npx vite build OK; evidencia S13-frontend-completo-dec04.log)
+DEC04_E2E = PASS con arnés local (puertos 8099/5199, --workers=1): se adaptaron datos de montaje y un selector en test-support/e2e-api.ts (helper crearMaquinasDePlanta), test-support/cutover.ts, e2e/proceso-p05, p15, p20 (XPath robusto al asterisco), spec018, spec018d, spec018e y spec021; 38 passed / 0 failed en los 9 specs afectados + 8 passed en los 5 specs que comparten helpers; evidencia B2-dec04-e2e.log. UAT sigue inaccesible: no es E2E de UAT
+```
+
+**Observación de orden de reglas (esperada).** Una carga con cantidad y **sin** incubadora responde ahora `400 RR-37` antes que `BR-03` o `CUTOVER_BALANCE_INCOMPLETE`. Por eso los specs que esperaban esas reglas declaran la máquina, en lugar de cambiar la regla esperada.
+
+**Pendientes del cliente (no bloquean lo implementado).**
+
+- **Tope de transferencia**: sigue `PENDING`, no ratificado y no implementado.
+- Confirmar que **todas las plantas tengan sus máquinas cargadas en el maestro**: una planta sin máquinas no podrá registrar cargas.
+- Definir, si el proceso real lo necesita, una **excepción «máquina no identificada»** con su justificación (hoy no existe).
+- Siguen `PENDING`: la alternativa C, DEC-02, 06, 08, 10, 11, 13, 14 y la parte `KNOWN_ZERO`/alternativa B de DEC-09.
 
 ## Seguridad
 
@@ -126,13 +167,15 @@ Evidencia pública en `S5-sondeo-publico-uat.txt`: UAT `HTTPS=FAIL`, `CERTIFICAT
 ## Implementación
 
 ```text
-PRODUCT_CODE_CHANGED = YES  (backend/app/masters/service.py en c5685c7 · backend/app/lots/service.py en ab05da2 · frontend en 9215a09: frontend/src/pages/masters/MasterListPage.tsx y frontend/public/locales/{es,en}/translation.json · fase B1 en e2b15db: backend/app/operations/{validators.py,service.py} y frontend/src/pages/operations/{transportInspection.ts,TransportInspectionFields.tsx,operationPayload.ts,OperationFormPage.tsx} más frontend/public/locales/{es,en}/translation.json)
+PRODUCT_CODE_CHANGED = YES  (backend/app/masters/service.py en c5685c7 · backend/app/lots/service.py en ab05da2 · frontend en 9215a09: frontend/src/pages/masters/MasterListPage.tsx y frontend/public/locales/{es,en}/translation.json · fase B1 en e2b15db: backend/app/operations/{validators.py,service.py} y frontend/src/pages/operations/{transportInspection.ts,TransportInspectionFields.tsx,operationPayload.ts,OperationFormPage.tsx} más frontend/public/locales/{es,en}/translation.json · DEC-04 en d2c4a3c: backend/app/operations/{validators.py,service.py} y frontend/src/pages/operations/{operationPayload.ts,OperationFormPage.tsx} más locales es/en)
 NEW_MIGRATIONS = 0
 NEW_DEFECTS_FIXED = 1  (SEC-04-01: aislamiento de escritura de razas y fases, C-1/C-2; C-3 cierra dentro del mismo hallazgo la validación de la raza del lote)
-UNAUTHORIZED_DOMAIN_CHANGES = 0  (la contención C-1/C-2 se aplicó con autorización expresa de la propietaria; C-3 no introduce regla de dominio nueva —no cruza raza-línea ni raza-empresa—; DEC-14 sigue sin ratificar; en B1 solo se implementó lo ratificado el 22-12-2026: DEC-12 y la parte común de DEC-09)
+UNAUTHORIZED_DOMAIN_CHANGES = 0  (la contención C-1/C-2 se aplicó con autorización expresa de la propietaria; C-3 no introduce regla de dominio nueva —no cruza raza-línea ni raza-empresa—; DEC-14 sigue sin ratificar; en B1 solo se implementó lo ratificado el 22-12-2026 (DEC-12 y la parte común de DEC-09) y lo ratificado el 23-12-2026 (DEC-04))
 ```
 
 Además de los cambios de producto en `backend/app/masters/service.py`, `backend/app/lots/service.py` y el frontend (`MasterListPage` y los locales es/en), se agregaron pruebas, documentos y un guion de verificación de solo lectura. Sin migraciones y sin cambio de esquema.
+
+**Fase B1, DEC-04 (`d2c4a3c`, sin migración, sin cambio de esquema).** Lo implementado es únicamente lo ratificado el 23-12-2026: `RR-37` —la carga a incubadora exige incubadora y la transferencia a nacedora exige nacedora de la planta del evento, solo registros nuevos y sin retroactividad, no intercambiables, con la planta derivada de la máquina si el evento no la indica y sin «máquina no identificada»—, con `exigir_maquina_en_las_filas` en `validators.py`, la derivación de `hatchery_id` en el alta de `service.py` y la compuerta del asistente; el tope de transferencia no se tocó. Detalle en la sección «Fase B1 — DEC-04 ejecutada (23-12-2026)». Ninguna otra decisión cambió.
 
 **Fase B1 (`e2b15db`, sin migración, sin cambio de esquema).** Lo implementado es únicamente lo ratificado: un solo validador de la inspección de transporte con sus seis parámetros y rangos (`RR-35`, con componente único en el frontend y compuertas en el asistente) y el rechazo de una recolección de huevos sin ninguna cantidad informada (`RR-36`, servidor y asistente); el cero explícito sigue aceptado, el transporte sigue opcional en salida y despacho (`SPEC 015 D3`), ningún parámetro es obligatorio y no se toca `schemas.py` ni `hatcheryMachines.ts`. El alcance y la evidencia están en la sección «Fase B1 ejecutada».
 
@@ -146,6 +189,10 @@ E2E_TARGETED = NOT_RUN
 FULL_REGRESSION = PASS  (backend completo con el arnés: 2358 passed, 60 skipped, 0 failed, 0 errores, 34 min 58 s, sobre el commit de implementación c5685c7 más la prueba nueva de af0a403; evidencia S8-regresion-completa-c1c2.log) · tras C-3 (ab05da2, producto idéntico): PASS con el arnés completo — 2366 passed, 60 skipped, 0 failed, 0 errores, 35 min 51 s (= las 2358 previas + las 8 de C-3); evidencia S9-regresion-completa-c3.log · tras B1 (e2b15db): PASS con el arnés completo — 2413 passed, 60 skipped, 0 failed, 0 errores, 45 min 28 s (= las 2366 previas + los 47 nuevos); evidencia S10-regresion-completa-b1.log
 FULL_REGRESSION_FRONTEND = PASS  (vitest run completo: 139 archivos / 868 pruebas passed, 0 failed; npx tsc -b y npx vite build limpios —solo avisos preexistentes de Rollup—; evidencia F1-frontend-global-readonly.log) · tras B1 (e2b15db): 140 archivos / 903 pruebas passed + 1 skipped, npx tsc -b rc=0 y npx vite build OK —solo el aviso preexistente de Rollup—; evidencia S11-frontend-completo-b1.log
 B1_MUTATIONS = 15 aplicadas (10 backend, 5 frontend) · 14 KILLED · 1 SURVIVED (F-M3) cerrada añadiendo DEC12-26..30 a la suite de frontend; evidencia B1-mutaciones.log
+DEC04_BACKEND_TARGETED = PASS  (backend/tests/test_b1_dec04_machine_required.py: 20 casos; 15 en d2c4a3c + DEC04-16/17 tras la mutación)
+DEC04_FRONTEND_TARGETED = PASS  (frontend/src/pages/operations/__tests__/b2.dec04.machineRequired.test.tsx: 18 casos; evidencia B2-dec04-frontend-targeted.log)
+DEC04_MUTATIONS = 14 aplicadas (8 backend, 6 frontend) · 12 KILLED de inmediato · 2 SURVIVED (B-M6, B-M8) cerradas con DEC04-16 y DEC04-17 · 14/14 KILLED; evidencia B2-mutaciones.log
+DEC04_E2E = PASS con arnés local (8099/5199, --workers=1): 38 passed / 0 failed en los 9 specs afectados + 8 passed en los 5 specs que comparten helpers; evidencia B2-dec04-e2e.log; UAT sigue inaccesible (no es E2E de UAT)
 ```
 
 ## Estado final
@@ -154,9 +201,9 @@ B1_MUTATIONS = 15 aplicadas (10 backend, 5 frontend) · 14 KILLED · 1 SURVIVED 
 BREEDER_PRODUCTION_S1 = PARTIAL
 HATCHERY_S2 = PARTIAL
 SEC04_01 = CONTAINED (C-1/C-2/C-3 aplicadas y seguimiento de frontend aplicado, DEC-14 pendiente)
-PHASE_B1 = PARCIAL (DEC-12 y parte común de DEC-09 COMPLETAS e implementadas en e2b15db; DEC-04 y KNOWN_ZERO pendientes)
-DOMAIN_DECISIONS_RATIFIED = DEC-12 y parte común de DEC-09 (22-12-2026, implementadas en e2b15db)
-DOMAIN_DECISIONS_PENDING = 8 + 1 parte: DEC-02, DEC-04, DEC-06, DEC-08, DEC-10, DEC-11, DEC-13, DEC-14 y la parte KNOWN_ZERO (con la alternativa B, «al menos una cantidad > 0») de DEC-09; más DEC-03, DEC-05 y el tope de transferencia de la sesión 1
+PHASE_B1 = COMPLETADA salvo el KNOWN_ZERO de DEC-09 (DEC-12 y parte común de DEC-09 COMPLETAS e implementadas en e2b15db; DEC-04 COMPLETA e implementada en d2c4a3c, RR-37; KNOWN_ZERO, alternativa B y tope de transferencia pendientes)
+DOMAIN_DECISIONS_RATIFIED = DEC-12 y parte común de DEC-09 (22-12-2026, implementadas en e2b15db) y DEC-04 (23-12-2026, implementada en d2c4a3c, RR-37)
+DOMAIN_DECISIONS_PENDING = 7 + 1 parte: DEC-02, DEC-06, DEC-08, DEC-10, DEC-11, DEC-13, DEC-14 y la parte KNOWN_ZERO (con la alternativa B, «al menos una cantidad > 0») de DEC-09; más DEC-03, DEC-05, el tope de transferencia de la sesión 1 y la alternativa C
 UAT_INFRASTRUCTURE = FAILED
 DEPLOYMENT_PARITY = NOT_PROVEN
 
@@ -172,7 +219,7 @@ MAIN_CHANGED = NO
 PRODUCTION_DEPLOYED = NO
 ```
 
-Pendiente tras la contención y tras B1: (1) ratificar DEC-14 (modelo definitivo A, B o C) y, con él, el cierre de `SEC04_01`; (2) ratificar las decisiones de dominio que siguen `PENDING` —**DEC-02, DEC-04, DEC-06, DEC-08, DEC-10, DEC-11 y DEC-13**, y la **parte `KNOWN_ZERO` de DEC-09** (con la alternativa B, «al menos una cantidad > 0»); DEC-12 y la **parte común de DEC-09** quedaron **ratificadas** el 22-12-2026 e **implementadas** en `e2b15db`—; (3) la limitación OD-14.d (ampliar `_CONTROL_GLOBAL` toca una superficie certificada de OD-14); (4) la recuperación de UAT y el retest (UAT sigue caído: no hay paridad ni retest). El seguimiento de frontend (`9215a09`) y la contención menor C-3 (`ab05da2`) quedaron **aplicados** el 22-12-2026, y la fase B1 (`e2b15db`) **implementada** el 22-12-2026; la regresión completa del backend tras C-3 **pasó** (PASS: 2366 passed, 60 skipped, 0 failed, 0 errores, 35 min 51 s, sobre `ab05da2` con producto idéntico; evidencia `S9-regresion-completa-c3.log`) y la posterior a B1 **pasó** (PASS: 2413 passed, 60 skipped, 0 failed, 0 errores, 45 min 28 s; evidencia `S10-regresion-completa-b1.log`), con el frontend completo en 903 passed + 1 skipped (`S11-frontend-completo-b1.log`). `FINAL_SHA` se registra en el chat.
+Pendiente tras la contención y tras B1: (1) ratificar DEC-14 (modelo definitivo A, B o C) y, con él, el cierre de `SEC04_01`; (2) ratificar las decisiones de dominio que siguen `PENDING` —**DEC-02, DEC-06, DEC-08, DEC-10, DEC-11 y DEC-13**, la **parte `KNOWN_ZERO` de DEC-09** (con la alternativa B, «al menos una cantidad > 0») y el **tope de transferencia** de DEC-04—; DEC-12 y la **parte común de DEC-09** quedaron **ratificadas** el 22-12-2026 e **implementadas** en `e2b15db`, y **DEC-04** quedó **ratificada** el 23-12-2026 e **implementada** en `d2c4a3c` (`RR-37`); (3) la limitación OD-14.d (ampliar `_CONTROL_GLOBAL` toca una superficie certificada de OD-14); (4) la recuperación de UAT y el retest (UAT sigue caído: no hay paridad ni retest). El seguimiento de frontend (`9215a09`) y la contención menor C-3 (`ab05da2`) quedaron **aplicados** el 22-12-2026, y la fase B1 (`e2b15db`) **implementada** el 22-12-2026; la regresión completa del backend tras C-3 **pasó** (PASS: 2366 passed, 60 skipped, 0 failed, 0 errores, 35 min 51 s, sobre `ab05da2` con producto idéntico; evidencia `S9-regresion-completa-c3.log`) la posterior a B1 **pasó** (PASS: 2413 passed, 60 skipped, 0 failed, 0 errores, 45 min 28 s; evidencia `S10-regresion-completa-b1.log`) y la posterior a DEC-04 **pasó** (PASS: 2428 passed, 60 skipped, 0 failed, 35 min 52 s; evidencia `S12-regresion-completa-dec04.log`), con el frontend completo en 903 passed + 1 skipped tras B1 (`S11-frontend-completo-b1.log`) y en 921 passed + 1 skipped tras DEC-04 (`S13-frontend-completo-dec04.log`). `FINAL_SHA` se registra en el chat.
 
 ## Acciones, responsables y compuertas
 
@@ -185,11 +232,12 @@ Pendiente tras la contención y tras B1: (1) ratificar DEC-14 (modelo definitivo
 | 2-quater | Limitación OD-14.d: la autoridad global **sin empresa seleccionada** crea razas y fases pero un `PUT`/`DELETE` le da `404` por el filtro *fail-closed*; ampliar `_CONTROL_GLOBAL` toca una superficie certificada de OD-14 | Propietaria + equipo técnico (decisión de dominio) | Superficie completa de catálogos globales |
 | 3 | Responder DEC-14 (¿razas propias por empresa?) y las consultas de la sección 7 de `DEC14_…` | Propietaria + administrador | Modelo definitivo de catálogos |
 | 4 | ~~Ratificar DEC-12 y la parte común de DEC-09~~ — **RATIFICADAS el 22-12-2026** por mensaje en la sesión (a través de la responsable técnica) e **IMPLEMENTADAS** en `e2b15db` (`RR-35`/`RR-36`, sin migración; backend 47 casos + frontend 36, mutaciones 15/15 muertas, regresión completa 2413 passed) | Propietaria + equipo técnico | Fase B1 parcial ✅ |
-| 4-bis | Ratificar, modificar o rechazar lo que sigue `PENDING`: **DEC-02, DEC-04, DEC-06, DEC-08, DEC-10, DEC-11, DEC-13**, la **parte `KNOWN_ZERO` de DEC-09** (con la alternativa B, «al menos una cantidad > 0») y **DEC-14** (la ejecución de C-1/C-2/C-3, del seguimiento de frontend y de B1 no las ratifica) | Propietaria | Una SPEC por fase (`FASES_DE_IMPLEMENTACION.md`) |
-| 5 | Confirmar hechos de proceso (máquinas cargadas, jornadas con producción cero, destinos externos, «centro de clasificación», **lista de parámetros de inspección que deberían ser obligatorios —hoy ninguno lo es—** y la **unidad de `transport_density` en el despacho de huevos**) | Yolinel / Maira | Condiciones previas de las fases; las dos últimas no bloquean lo ya implementado en B1 |
+| 4-ter | ~~Ratificar DEC-04 (máquina obligatoria en carga y transferencia)~~ — **RATIFICADA el 23-12-2026** por mensaje en la sesión («ratifico», a través de la responsable técnica) e **IMPLEMENTADA** en `d2c4a3c` (`RR-37`, sin migración; backend 20 casos + frontend 18, mutaciones 14/14 muertas, E2E de arnés 38 passed, regresión completa 2428 passed) | Propietaria + equipo técnico | Fase B1 COMPLETADA salvo el `KNOWN_ZERO` de DEC-09 ✅ |
+| 4-bis | Ratificar, modificar o rechazar lo que sigue `PENDING`: **DEC-02, DEC-06, DEC-08, DEC-10, DEC-11, DEC-13**, la **parte `KNOWN_ZERO` de DEC-09** (con la alternativa B, «al menos una cantidad > 0»), el **tope de transferencia** de DEC-04 y **DEC-14** (la ejecución de C-1/C-2/C-3, del seguimiento de frontend, de B1 y de DEC-04 no las ratifica) | Propietaria | Una SPEC por fase (`FASES_DE_IMPLEMENTACION.md`) |
+| 5 | Confirmar hechos de proceso (**máquinas cargadas en el maestro de todas las plantas** —una planta sin máquinas no podrá registrar cargas desde DEC-04—, eventual **excepción «máquina no identificada»** con su justificación —hoy no existe—, jornadas con producción cero, destinos externos, «centro de clasificación», **lista de parámetros de inspección que deberían ser obligatorios —hoy ninguno lo es—** y la **unidad de `transport_density` en el despacho de huevos**) | Yolinel / Maira | Condiciones previas de las fases; las de máquinas, «máquina no identificada», parámetros y `transport_density` no bloquean lo ya implementado en B1 |
 | 6 | Tras UAT: paridad, pruebas de navegador dirigidas de las dos correcciones (peso negativo, máquinas por planta), confirmar vigencia de `qa.*` y rotar solo si sigue vigente | Equipo técnico | `TECHNICAL_RETEST_READY` |
 
-**Punto 4-bis, explícito.** Tras la ratificación del 22-12-2026 quedan `PENDING`: **DEC-02, DEC-04, DEC-06, DEC-08, DEC-10, DEC-11, DEC-13** y **DEC-14**, más la **parte `KNOWN_ZERO` de DEC-09** (con la alternativa B, «al menos una cantidad > 0»). Solo están ratificadas e implementadas **DEC-12** y la **parte común de DEC-09** (rechazar una recolección sin ninguna cantidad informada), en `e2b15db`. Lo ejecutado antes por contención (seguimiento de frontend `9215a09` y C-3 `ab05da2`) fue lo recomendado que **no** exige ratificación de dominio. Una petición general de «ejecutar lo recomendado» **no equivale a ratificar** ninguna decisión: el mandato exige ratificación expresa de cada una y varias requieren confirmación del cliente (máquinas cargadas, jornadas con producción cero, ventas a terceros, «centro de clasificación», parámetros de inspección obligatorios, lotes manuales con granja ficticia).
+**Punto 4-bis, explícito.** Tras las ratificaciones del 22-12-2026 y del **23-12-2026** quedan `PENDING`: **DEC-02, DEC-06, DEC-08, DEC-10, DEC-11, DEC-13** y **DEC-14**, más la **parte `KNOWN_ZERO` de DEC-09** (con la alternativa B, «al menos una cantidad > 0») y el **tope de transferencia** de DEC-04 (y la alternativa C). Están ratificadas e implementadas **DEC-12** y la **parte común de DEC-09** (rechazar una recolección sin ninguna cantidad informada), en `e2b15db`, y **DEC-04** (incubadora en la carga y nacedora en la transferencia, de la planta del evento, solo registros nuevos, sin retroactividad, no intercambiables, planta derivada de la máquina, sin «máquina no identificada»), en `d2c4a3c` (`RR-37`). Lo ejecutado antes por contención (seguimiento de frontend `9215a09` y C-3 `ab05da2`) fue lo recomendado que **no** exige ratificación de dominio. Una petición general de «ejecutar lo recomendado» **no equivale a ratificar** ninguna decisión: el mandato exige ratificación expresa de cada una y varias requieren confirmación del cliente (máquinas cargadas, jornadas con producción cero, ventas a terceros, «centro de clasificación», parámetros de inspección obligatorios, lotes manuales con granja ficticia).
 
 ## Observaciones
 

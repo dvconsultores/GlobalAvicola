@@ -10,7 +10,7 @@
  *   R-86  «fertilidad» era normativa y no la calculaba nadie
  */
 import { test, expect } from '@playwright/test'
-import { API, cabeceraAdmin, crearEscenario, hoy, registrar, sufijo } from '../test-support/e2e-api'
+import { API, cabeceraAdmin, crearEscenario, crearMaquinasDePlanta, hoy, registrar, sufijo } from '../test-support/e2e-api'
 
 const FERTILES = 800
 const INFERTILES = 200
@@ -29,13 +29,15 @@ test.describe('P-15 · indicadores y reportes', () => {
   test('los indicadores de incubadora son números y distinguen sus denominadores', async ({ request }) => {
     const cab = await cabeceraAdmin(request)
     const esc = await crearEscenario(request, cab, `P15${sufijo()}`, 'hatchery')
+    // `DEC-04` (`RR-37`): la carga declara la incubadora de la planta del evento.
+    const maquinas = await crearMaquinasDePlanta(request, cab, 'P15')
     const base = { lot_id: esc.lotId, farm_id: esc.farmId, house_id: esc.houseId, event_date: hoy() }
 
     for (const [tipo, extra] of [
       ['egg_reception_hatchery', { egg_movements: [
         { quantity: FERTILES, egg_type: 'fertile' },
         { quantity: INFERTILES, egg_type: 'infertile' }] }],
-      ['incubation_load', { hatchery_params: [{ quantity_loaded: CARGADOS }] }],
+      ['incubation_load', { hatchery_params: [{ incubator_id: maquinas.incubatorId, quantity_loaded: CARGADOS }] }],
       // `BR-21` (`GA-REM-021-C` / `B13`): sanos + débiles explícitos (Σ ≤ nacidos).
       ['birth_registration', { bird_movements: [{ sex: 'mixed', quantity: NACIDOS }],
                                chicks_healthy: 580, chicks_weak: 20 }],

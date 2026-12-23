@@ -96,6 +96,10 @@ export interface MaestrosCutover {
   lineCode: string
   breedName: string
   prefijo: string
+  /** `DEC-04` (`RR-37`): ids de la planta y de sus máquinas, para la carga y la transferencia. */
+  hatcheryId: number
+  incubatorId: number
+  hatcherId: number
 }
 
 /** Granja+galpón, planta+incubadora+nacedora, línea+raza propios del escenario (códigos únicos). */
@@ -112,14 +116,15 @@ export async function crearMaestrosCutover(request: APIRequestContext, cab: any,
   })
   const galpon = await crear('/masters/houses', { farm_id: granja.id, name: `P16-GALPON-${s}`, capacity: 60_000 })
   const planta = await crear('/masters/hatcheries', { company_id: companyId, name: `P16-planta-${s}`, code: `P16-INC-${s}` })
-  await crear('/masters/incubators', { hatchery_id: planta.id, name: `P16-INCUBADORA-${s}`, capacity: 120_000 })
-  await crear('/masters/hatchers', { hatchery_id: planta.id, name: `P16-NACEDORA-${s}`, capacity: 120_000 })
+  const incubadora = await crear('/masters/incubators', { hatchery_id: planta.id, name: `P16-INCUBADORA-${s}`, capacity: 120_000 })
+  const nacedora = await crear('/masters/hatchers', { hatchery_id: planta.id, name: `P16-NACEDORA-${s}`, capacity: 120_000 })
   const linea = await crear('/masters/genetic-lines', { company_id: companyId, name: `P16-linea-${s}`, code: `P16-L-${s}` })
   await crear('/masters/breeds', { genetic_line_id: linea.id, name: `P16-RAZA-${s}`, bird_type: bu === 'hatchery' ? 'breeder' : bu })
   return {
     companyId, farmId: granja.id, houseId: galpon.id, farmCode: `P16-G-${s}`, houseName: `P16-GALPON-${s}`, hatcheryCode: `P16-INC-${s}`,
     incubatorName: `P16-INCUBADORA-${s}`, hatcherName: `P16-NACEDORA-${s}`, lineCode: `P16-L-${s}`,
     breedName: `P16-RAZA-${s}`, prefijo: s,
+    hatcheryId: planta.id, incubatorId: incubadora.id, hatcherId: nacedora.id,
   }
 }
 
@@ -239,8 +244,10 @@ export function filasPorBu(bu: Bu, m: MaestrosCutover, ref: string): Record<stri
 export async function primerEventoPostCorte(request: APIRequestContext, cab: any, bu: Bu, lotId: number, m?: MaestrosCutover) {
   const fecha = haceDias(7)
   if (bu === 'hatchery') {
+    // `DEC-04` (`RR-37`): la carga declara la incubadora de la planta del escenario.
     return request.post(`${API}/operations`, { headers: cab, data: {
-      lot_id: lotId, event_type: 'incubation_load', event_date: fecha, hatchery_params: [{ quantity_loaded: 1000 }],
+      lot_id: lotId, event_type: 'incubation_load', event_date: fecha,
+      hatchery_params: [{ incubator_id: m?.incubatorId, quantity_loaded: 1000 }],
     } })
   }
   if (bu === 'broiler') {

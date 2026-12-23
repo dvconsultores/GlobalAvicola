@@ -1,0 +1,62 @@
+# B2 · DEC-04 (`RR-37`) · Prueba de sensibilidad (mutación) — la máquina de la planta en la
+#   carga de incubación (incubadora) y en la transferencia a nacedora (nacedora)
+# Rama: develop · Base de la mutación: d2c4a3c (IMPLEMENTATION_SHA = HEAD)
+# Sin ramas, sin commit, sin `git add` de este log, sin push. Cada mutación se aplicó de una en una,
+#   un solo archivo por mutación, y se restauró SIEMPRE con:
+#     git restore --source=d2c4a3c -- <archivo>
+#   comprobación posterior en las 14: git diff --stat vacío (git diff --quiet -> rc=0)
+# Suites detectoras (nunca dos a la vez):
+#   backend : cd <repo> && bash backend/scripts/run_tests.sh tests/test_b1_dec04_machine_required.py
+#   frontend: bash -lc 'source ~/.nvm/nvm.sh; nvm use 24 >/dev/null; cd frontend;
+#              npx vitest run src/pages/operations/__tests__/b2.dec04.machineRequired.test.tsx'
+# Línea base sin mutar: backend 15 passed (1 warning) · frontend 18 passed
+# Criterio: KILLED si al menos una prueba falla; SURVIVED si la suite pasa entera.
+# No se corrigió ninguna superviviente. No se tocó ninguna prueba.
+#
+# --- Resultados (id | archivo | resultado | mutación | pruebas que fallaron) ---
+B-M1 | backend/app/operations/validators.py | KILLED | `validate_minimos_de_incubadora`, rama `INCUBATION_LOAD`: la llamada a `exigir_maquina_en_las_filas(params, "incubator_id", ...)` se sustituye por `pass` (la carga deja de exigir incubadora) | 3 failed, 12 passed | test_dec04_01_carga_sin_incubadora_es_400_rr37 · test_dec04_03_carga_con_nacedora_y_sin_incubadora_es_400_rr37 · test_dec04_11_cantidad_cero_sin_maquina_no_exime_de_la_maquina
+B-M2 | backend/app/operations/validators.py | KILLED | rama `TRANSFER_TO_HATCHER`: la llamada a `exigir_maquina_en_las_filas(params, "hatcher_id", ...)` se sustituye por `pass` (la transferencia deja de exigir nacedora) | 2 failed, 13 passed | test_dec04_07_transferencia_sin_nacedora_es_400_rr37 · test_dec04_09_transferencia_con_incubadora_y_sin_nacedora_es_400_rr37
+B-M3 | backend/app/operations/validators.py | KILLED | `exigir_maquina_en_las_filas`: incubadora y nacedora intercambiables (se acepta `incubator_id` o `hatcher_id` en ambos eventos) | 2 failed, 13 passed | test_dec04_03_carga_con_nacedora_y_sin_incubadora_es_400_rr37 · test_dec04_09_transferencia_con_incubadora_y_sin_nacedora_es_400_rr37
+B-M4 | backend/app/operations/validators.py | KILLED | `exigir_maquina_en_las_filas`: se quita la condición «toda fila con cantidad > 0 declara la máquina» (`if not declara or sin_maquina_con_cantidad` -> `if not declara`) | 1 failed, 14 passed | test_dec04_11_cantidad_cero_sin_maquina_no_exime_de_la_maquina
+B-M5 | backend/app/operations/validators.py | KILLED | la regla se exige también en `egg_reception_hatchery` (llamada añadida a la rama `EGG_RECEPTION_HATCHERY`) | 9 failed, 6 passed | test_dec04_01 · test_dec04_02 · test_dec04_03 · test_dec04_04 · test_dec04_05 · test_dec04_06 · test_dec04_10 · test_dec04_11 · test_dec04_12_otros_eventos_siguen_sin_exigir_maquina
+B-M6 | backend/app/operations/validators.py | SURVIVED | rama `TRANSFER_TO_HATCHER`: se invierte el orden — `RR-37` se evalúa ANTES de `HS1-B4` (una transferencia con `quantity_transferred` <= 0 y sin nacedora daría `RR-37` en vez de `HS1-B4`) | 0 failed, 15 passed | (ninguna)
+B-M7 | backend/app/operations/service.py | KILLED | alta del evento: se quita la derivación `datos_hp["hatchery_id"] = await self._planta_de_la_maquina(...)` (`hatchery_id` queda NULL) | 1 failed, 14 passed | test_dec04_10_la_planta_se_deriva_de_la_maquina_cuando_la_fila_la_omite
+B-M8 | backend/app/operations/service.py | SURVIVED | `_planta_de_la_maquina`: la derivación usa siempre la tabla `Incubator` (`((Incubator, incubator_id), (Incubator, hatcher_id))`), es decir la planta de la incubadora aunque la fila sea nacedora | 0 failed, 15 passed | (ninguna)
+F-M1 | frontend/src/pages/operations/operationPayload.ts | KILLED | `errorDeMaquinaObligatoria` devuelve siempre `null` (`return null` antes del filtro de tipo) | 7 failed, 11 passed | DEC04-01 · DEC04-02 · DEC04-03 · DEC04-04 · DEC04-07 · DEC04-10 · DEC04-11
+F-M2 | frontend/src/pages/operations/operationPayload.ts | KILLED | `errorDeMaquinaObligatoria` exige máquina también a `egg_dispatch` (añadido al filtro de tipos; cae en la rama de la nacedora) | 2 failed, 16 passed | DEC04-05 · DEC04-14
+F-M3 | frontend/src/pages/operations/operationPayload.ts | KILLED | `errorDeMaquinaObligatoria`: incubadora y nacedora intercambiables (`idDeclarado(fila?.[campoMaquina]) || idDeclarado(fila?.[otroCampo])`) | 2 failed, 16 passed | DEC04-02 · DEC04-03
+F-M4 | frontend/src/pages/operations/operationPayload.ts | KILLED | `errorDeMaquinaObligatoria`: el id 0, `'0'` o `NaN` cuenta como máquina declarada (`idDeclarado` -> «no es undefined/null/''») | 1 failed, 17 passed | DEC04-01
+F-M5 | frontend/src/pages/operations/OperationFormPage.tsx | KILLED | se quita la compuerta de envío: el bloque `const faltaDeMaquina = errorDeMaquinaObligatoria(data)` + `if (faltaDeMaquina) { setUbicacionError(...); ... return }` se sustituye por `void errorDeMaquinaObligatoria` | 3 failed, 15 passed | DEC04-07 · DEC04-10 · DEC04-11
+F-M6 | frontend/src/pages/operations/OperationFormPage.tsx | KILLED | se quita la marca de obligatorio del selector de «Incubadora» de la carga (`{/*REQ*/}<span aria-hidden="true" className="text-red-500"> *</span>`) | 1 failed, 17 passed | DEC04-16
+#
+# --- Resumen ---
+# 12 KILLED · 2 SURVIVED (B-M6, B-M8), ambas de backend. Frontend: 6/6 KILLED.
+#
+# --- Supervivientes: pruebas que faltan (no se corrigieron, no se añadieron pruebas) ---
+# B-M6 — orden `RR-37` vs `HS1-B4` en `transfer_to_hatcher`. La suite no tiene ningún caso de
+#   transferencia con cantidad <= 0 y SIN `hatcher_id`, que es el único en que el orden se nota
+#   (`test_dec04_07` envía `quantity_transferred: 50`, con lo que `HS1-B4` ya está superada y
+#   ambas ordenaciones dan `RR-37`). Falta: POST `transfer_to_hatcher` con
+#   `hatchery_params=[{"quantity_transferred": 0}]` (y con `-5`) esperando 400 con
+#   `rule == "HS1-B4"` y el mensaje de cantidad — el equivalente backend de lo que en el
+#   formulario cubre `DEC04-13` («sin cantidad el mensaje sigue siendo el de cantidad»).
+#   Nota: `tests/test_uat_hatchery_s1_validations.py::test_transferencia_necesita_cantidad_positiva`
+#   sí ejercita ese caso (0 y -5) pero solo afirma «rechazado» (400), no la regla ni el mensaje,
+#   así que tampoco distingue el orden; además esa prueba no está en la suite indicada.
+# B-M8 — la planta derivada de la máquina en el alta. `test_dec04_10` crea la incubadora y la
+#   nacedora con el fixture `preparar`, que las siembra en la MISMA planta y con el MISMO id
+#   numérico (1 y 1 en la base de pruebas), de modo que buscar el `hatcher_id` en la tabla
+#   `Incubator` devuelve por casualidad la planta correcta. Falta un caso con la nacedora en una
+#   planta B distinta de la planta de la incubadora (y con id que no colisione con ninguna
+#   incubadora, o con una incubadora homónima en planta A): alta de transferencia con
+#   `hatchery_params=[{"hatcher_id": <nacedora de planta B>, "quantity_transferred": 50}]` sin
+#   `hatchery_id`, esperando `hatchery_params[0].hatchery_id == planta B`.
+#
+# --- Estado final ---
+# git diff --quiet -> rc=0 (sin modificaciones a rastreados del árbol de trabajo; este log queda
+#   sin `git add`). Re-ejecución de ambas suites sobre el árbol restaurado:
+#   backend 15 passed (1 warning) · frontend 18 passed
+
+# --- Repetición de las dos supervivientes tras DEC04-16 y DEC04-17 ---
+B-M6 (repetida tras DEC04-16): KILLED por test_dec04_16_transferencia_sin_cantidad_y_sin_nacedora_responde_por_la_cantidad[0] (1 failed, 19 passed; el parámetro -5 no llega a la regla: el contrato de entrada lo rechaza con 422)
+B-M8 (repetida tras DEC04-17): KILLED por test_dec04_17_la_planta_de_la_nacedora_se_deriva_de_la_tabla_de_nacedoras (1 failed, 19 passed)
