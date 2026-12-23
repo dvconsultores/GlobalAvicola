@@ -1,0 +1,71 @@
+# F1 · Seguimiento de FRONTEND de la contención SEC-04-01 (catálogos globales de solo lectura)
+# Repo: <repo> · Rama: develop · HEAD: 9be4853
+# Sin commit, sin add, sin push, sin ramas. Solo frontend (backend y .github/workflows intactos).
+# Toolchain: Node v24.13.0 vía nvm (nvm use 24), vitest 4.1.11, tsc 6.x, vite 8.x
+#   (en este entorno `nvm use 24` termina con rc=3 aunque cambia de versión: se ignora su rc).
+
+## Alcance del cambio
+# - frontend/src/pages/masters/MasterListPage.tsx
+#     · constante declarada `ENTIDADES_GLOBALES_SOLO_AUTORIDAD = ['breeds', 'productive-phases']`
+#       con la cita SEC-04-01 · C-1 y la remisión al backend como fuente de verdad
+#       (`MasterService._CATALOGOS_SOLO_AUTORIDAD_GLOBAL`, backend/app/masters/service.py:85).
+#     · `esGlobalSoloLectura = ENTIDADES_GLOBALES_SOLO_AUTORIDAD.includes(entity) && !user?.is_super_admin`,
+#       con la sesión leída de `useAuthStore` (misma fuente que `useCan`).
+#     · puertas de escritura `puedeCrear` / `puedeEditar` / `puedeDesactivar`
+#       = permiso de acción (`useCan`) && !esGlobalSoloLectura. Gates cubiertos:
+#       botón «Nuevo», `onEdit` de la tabla, acciones de fila «Desactivar» y «Reactivar»
+#       (esta última sobre la fila inactiva, `PUT is_active:true`, la otra vía de escritura).
+#     · aviso discreto con clave i18n nueva `masters.globalCatalogReadOnly`
+#       (se conserva el aviso previo `actions.readOnlyViewer` para el caso sin permisos).
+#     · el resto de entidades y el SuperAdmin (is_super_admin true) no cambian.
+# - frontend/public/locales/es/translation.json y .../en/translation.json: clave nueva
+#     es: "Catálogo global de plataforma: solo lectura (lo administra la autoridad global)"
+#     en: "Platform global catalog: read-only (managed by the global authority)"
+# - frontend/src/pages/masters/__tests__/sec0401.globalCatalogsReadOnly.test.tsx (nueva)
+#     (a) empresa con masters:* en `breeds` → filas visibles, sin Nuevo/Editar/Desactivar/Reactivar, con aviso
+#     (b) ídem en `productive-phases`
+#     (c) control: el mismo usuario en `farms` conserva Nuevo/Editar/Desactivar y no ve el aviso
+#     (d) control: is_super_admin true en `breeds` conserva Nuevo/Editar/Desactivar
+#     Fixture de filas: una vigente y una inactiva, para cubrir las dos ventanas de la fila.
+#     Sin literales ISO de fecha.
+
+## RED (prueba creada ANTES de implementar, HEAD sin el cambio)
+# cmd: cd <repo>/frontend && npx vitest run src/pages/masters/__tests__/sec0401.globalCatalogsReadOnly.test.tsx
+# Resultado: Test Files 1 failed (1) · Tests 2 failed | 2 passed (4)
+#   FAIL breeds: rol de empresa con masters:* …            → AssertionError: expected <button>…Nuevo…</button> to be null
+#   FAIL productive-phases: rol de empresa con masters:* … → AssertionError: expected <button>…Nuevo…</button> to be null
+#   PASS control farms con masters:* conserva Nuevo/Editar/Desactivar
+#   PASS control SuperAdmin (autoridad global) conserva la escritura en breeds
+#   (el fallo es por la aserción funcional —«Nuevo» seguía pintado—, no por montaje)
+
+## GREEN (tras implementar)
+# cmd: cd <repo>/frontend && npx vitest run src/pages/masters/__tests__/sec0401.globalCatalogsReadOnly.test.tsx
+# Resultado: Test Files 1 passed (1) · Tests 4 passed (4)
+
+## Regresión focalizada
+# cmd: cd <repo>/frontend && npx vitest run src/pages/masters/__tests__ src/auth/__tests__
+# Resultado: Test Files 7 passed (7) · Tests 46 passed (46)
+
+## Suite completa
+# cmd: cd <repo>/frontend && npx vitest run
+# Resultado: Test Files 139 passed (139) · Tests 868 passed (868) · 0 failed
+# Ruido de entorno jsdom (no son fallos): «Not implemented: navigation to another Document» (3),
+# «Not implemented: HTMLCanvasElement's getContext()» (4).
+
+## Compilación y bundle
+# cmd: cd <repo>/frontend && npx tsc -b         → rc=0, sin diagnósticos
+# cmd: cd <repo>/frontend && npx vite build     → rc=0, «✓ built in 1.43s»
+#   Avisos preexistentes de Rollup/rolldown, no introducidos por este cambio:
+#   INEFFECTIVE_DYNAMIC_IMPORT sobre src/stores/auth.store.ts y src/stores/company.store.ts.
+
+## Estado del árbol
+# git status --porcelain (solo lo tocado por esta tarea):
+#   M frontend/public/locales/en/translation.json
+#   M frontend/public/locales/es/translation.json
+#   M frontend/src/pages/masters/MasterListPage.tsx
+#   ?? frontend/src/pages/masters/__tests__/sec0401.globalCatalogsReadOnly.test.tsx
+#   ?? audit/ga-owner-domain-decisions-sec04-uat-enablement-05/F1-frontend-global-readonly.log
+# git diff --stat: 3 files changed, 35 insertions(+), 5 deletions(-)
+# frontend/dist es ignorado por git (frontend/.gitignore:11), así que el rebuild no ensucia el árbol.
+# Sin cambios en backend/, .github/workflows ni .env. Sin commit, sin add, sin push, sin ramas.
+# Este log no transcribe secretos, tokens ni cadenas de conexión.

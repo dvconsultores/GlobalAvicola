@@ -4,6 +4,7 @@ import { Plus, Search } from 'lucide-react'
 import api from '../../services/api'
 import ErrorState from '../../components/ui/ErrorState'
 import { useCan } from '../../auth/actionAuthority'
+import { useAuthStore } from '../../stores/auth.store'
 import DataTable, { type RowAction } from '../../components/data-table/DataTable'
 import { Button, Modal, Input } from '../../components/ui'
 import SearchSelect from '../../components/ui/SearchSelect'
@@ -71,6 +72,17 @@ const NUMERICOS_DE: Record<string, string[]> = {
  'productive-phases': ['order'],
 }
 
+/**
+ * `SEC-04-01` · C-1. Catálogos **globales de plataforma**: no declaran `company_id` y los
+ * comparten todas las empresas, así que escribirlos desde un rol de inquilino cambia lo que
+ * ven las demás. La autoridad es el backend —`MasterService._CATALOGOS_SOLO_AUTORIDAD_GLOBAL`
+ * (`backend/app/masters/service.py`), que responde 403 a cualquier rol que no sea la autoridad
+ * global—. Esta lista es solo su espejo de descubribilidad: aquí se usan los slugs de la API,
+ * y sirve para no ofrecer al usuario de empresa un control que el guardado le va a rechazar.
+ * La lectura no cambia: ambas empresas siguen viendo la raza y la fase globales.
+ */
+const ENTIDADES_GLOBALES_SOLO_AUTORIDAD = ['breeds', 'productive-phases']
+
 export default function MasterListPage({
  entity,
  titleKey,
@@ -80,8 +92,20 @@ export default function MasterListPage({
 }: MasterListPageProps) {
  const { t } = useTranslation()
  const can = useCan()
+ const user = useAuthStore(s => s.user)
  const toast = useToastOpcional()
  const padre = PADRE_DE[entity]
+ // `SEC-04-01` · C-1. Un catálogo global solo lo escribe la autoridad global
+ // (`user.is_super_admin`): el rol de empresa lo ve, pero de solo lectura. La sesión se lee
+ // del store igual que en `useCan` —el backend decide, aquí solo se evita ofrecer lo que
+ // responderá 403.
+ const esGlobalSoloLectura =
+  ENTIDADES_GLOBALES_SOLO_AUTORIDAD.includes(entity) && !user?.is_super_admin
+ // Puertas de escritura de la pantalla: permiso de la acción (`GA-FE-04`) y, en los
+ // catálogos globales, autoridad global. Todo control de escritura pasa por aquí.
+ const puedeCrear = can({ permission: 'masters:create' }) && !esGlobalSoloLectura
+ const puedeEditar = can({ permission: 'masters:update' }) && !esGlobalSoloLectura
+ const puedeDesactivar = can({ permission: 'masters:delete' }) && !esGlobalSoloLectura
  const [items, setItems] = useState<any[]>([])
  const [loading, setLoading] = useState(true)
  const [search, setSearch] = useState('')
@@ -269,14 +293,14 @@ export default function MasterListPage({
  // `QA-002`. Desactivar y reactivar son la misma acción sobre estados opuestos: cada una
  // se ofrece solo en la fila donde tiene sentido.
  const accionesEstado: RowAction<any>[] = []
- if (can({ permission: 'masters:delete' })) {
+ if (puedeDesactivar) {
  accionesEstado.push({
  label: t('common.deactivate', 'Desactivar'),
  onClick: (item: any) => setDeleteTarget(item),
  visible: (item: any) => item.is_active !== false,
  })
  }
- if (can({ permission: 'masters:update' })) {
+ if (puedeEditar) {
  accionesEstado.push({
  label: t('common.reactivate', 'Reactivar'),
  onClick: (item: any) => setReactivarTarget(item),
@@ -299,7 +323,11 @@ export default function MasterListPage({
  <div>
  <h1 className="text-2xl font-bold text-slate-800">{t(titleKey)}</h1>
  <p className="text-sm text-slate-500 mt-1">{total} {t('common.results')}</p>
- {!can({ permission: 'masters:create' }) && !can({ permission: 'masters:update' }) && !can({ permission: 'masters:delete' }) && (
+ {esGlobalSoloLectura ? (
+ <p className="text-xs text-slate-400 mt-1">
+ {t('masters.globalCatalogReadOnly', 'Catálogo global de plataforma: solo lectura (lo administra la autoridad global)')}
+ </p>
+ ) : !puedeCrear && !puedeEditar && !puedeDesactivar && (
  <p className="text-xs text-slate-400 mt-1">{t('actions.readOnlyViewer')}</p>
  )}
  </div>
@@ -314,7 +342,7 @@ export default function MasterListPage({
  className="h-10 pl-9 pr-3 border border-slate-300 rounded-lg text-sm focus:border-[#5a9bba] focus:ring-2 focus:ring-blue-200 outline-none"
  />
  </div>
- {can({ permission: 'masters:create' }) && <Button leftIcon={<Plus size={15} />} onClick={openCreate}>
+ {puedeCrear && <Button leftIcon={<Plus size={15} />} onClick={openCreate}>
  {t('common.new', 'Nuevo')}
  </Button>}
  </div>
@@ -325,7 +353,7 @@ export default function MasterListPage({
  columns={tableColumns}
  data={items}
  loading={loading}
- onEdit={can({ permission: 'masters:update' }) ? openEdit : undefined}
+ onEdit={puedeEditar ? openEdit : undefined}
  rowActions={todasLasAcciones}
  rowClassName={(item: any) => (item.is_active === false ? 'opacity-60' : undefined)}
  />

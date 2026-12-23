@@ -567,6 +567,7 @@
     "activateConfirm": "Reactivate this record? Its history is preserved.",
     "hubTitle": "Masters",
     "hubHint": "Choose an entity to manage.",
+    "globalCatalogReadOnly": "Platform global catalog: read-only (managed by the global authority)",
     "companies": "Companies",
     "farms": "Farms",
     "houses": "Houses",

@@ -567,6 +567,7 @@
     "activateConfirm": "¿Confirmás reactivar este registro? Su historial se conserva.",
     "hubTitle": "Maestros",
     "hubHint": "Elegí una entidad para administrarla.",
+    "globalCatalogReadOnly": "Catálogo global de plataforma: solo lectura (lo administra la autoridad global)",
     "companies": "Empresas",
     "farms": "Granjas",
     "houses": "Galpones",
