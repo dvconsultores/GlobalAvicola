@@ -1,0 +1,61 @@
+# SEC-04-01 · C-3 · Prueba de sensibilidad (mutación) — la raza del lote debe existir y estar vigente
+# Archivo mutado (uno solo): <repo>/backend/app/lots/service.py
+# Rama: develop · Base de la mutación: ab05da2d191a178dc54121e5793432280344479a (commit de implementación)
+# Sin ramas, sin commit nuevo, sin `git add` de este log, sin push. Cada mutación se aplicó de una en una.
+# Restauración entre mutaciones (y al final):
+#   git restore --source=ab05da2d191a178dc54121e5793432280344479a -- backend/app/lots/service.py
+#   comprobación posterior: git diff --quiet -- backend/app/lots/service.py -> rc=0 (en las 6)
+# Suite detectora (una sola, nunca dos en paralelo):
+#   cd <repo> && bash backend/scripts/run_tests.sh tests/test_sec04_01_c3_lot_breed_05.py
+# Línea base sin mutar: 8 passed, 1 warning  (8 passed in 5.32s tras restaurar)
+# Criterio: KILLED si al menos un test FAILED; SURVIVED si la suite pasa entera.
+# El reemplazo de cada mutación se aplicó con recuento exacto de old_string = 1; si no
+# encajaba, el aplicador aborta a rc=2 en vez de medir en falso (no ocurrió en ninguna).
+#
+# --- Resultados ---
+M1 | KILLED | En _exigir_raza_vigente se quita la rama «Raza no encontrado»: `if fila is None: raise ...` -> `if fila is None: pass` (un id inexistente deja de tener rechazo de dominio) | 2 failed, 6 passed | FAILED tests/test_sec04_01_c3_lot_breed_05.py::test_c3_03_alta_con_raza_inexistente_es_400_y_nada_persiste · FAILED tests/test_sec04_01_c3_lot_breed_05.py::test_c3_05_edicion_a_raza_inexistente_conserva_la_raza_previa
+M2 | KILLED | En _exigir_raza_vigente se quita la rama «Raza inactiva»: `if fila[0] is False: raise ...` -> `if fila[0] is False: pass` (una raza dada de baja vuelve a aceptarse como referencia nueva) | 2 failed, 6 passed | FAILED ...::test_c3_04_alta_con_raza_dada_de_baja_es_400 · FAILED ...::test_c3_06_edicion_a_raza_inactiva_es_400
+M3 | KILLED | En create_lot se quita la llamada `await self._exigir_raza_vigente(data.breed_id)` (el alta no valida la raza) | 2 failed, 6 passed | FAILED ...::test_c3_03_alta_con_raza_inexistente_es_400_y_nada_persiste · FAILED ...::test_c3_04_alta_con_raza_dada_de_baja_es_400
+M4 | KILLED | En update_lot se quita el bloque `if (campos.get("breed_id") is not None and campos["breed_id"] != lote_actual.breed_id): await self._exigir_raza_vigente(...)` (la edición no valida la raza) | 2 failed, 6 passed | FAILED ...::test_c3_05_edicion_a_raza_inexistente_conserva_la_raza_previa · FAILED ...::test_c3_06_edicion_a_raza_inactiva_es_400
+M5 | KILLED | En update_lot se cambia la condición a `if campos.get("breed_id") is not None:` — valida SIEMPRE que el campo venga, sin comparar con `lote_actual.breed_id` (rompe `OD-21`: reenviar el mismo id ya no exime) | 1 failed, 7 passed | FAILED ...::test_c3_07_edicion_reenviando_la_misma_raza_ya_inactiva_es_200
+M6 | KILLED | En _exigir_raza_vigente se invierte la condición de actividad: `if fila[0] is False:` -> `if fila[0] is True:` (rechaza la raza vigente y acepta la dada de baja) | 6 failed, 2 passed | FAILED ...::test_c3_01_alta_con_raza_global_activa_guarda_la_raza · ...::test_c3_04_alta_con_raza_dada_de_baja_es_400 · ...::test_c3_05_edicion_a_raza_inexistente_conserva_la_raza_previa · ...::test_c3_06_edicion_a_raza_inactiva_es_400 · ...::test_c3_07_edicion_reenviando_la_misma_raza_ya_inactiva_es_200 · ...::test_c3_08_edicion_a_otra_raza_activa_es_200
+#
+# --- Notas de lectura de los resultados ---
+# · M5 es la mutación que fija la semántica `OD-21` («cambiar la referencia es una
+#   referencia nueva; reenviar el mismo id, omitir o despejar a null no lo es»): es la
+#   única que muere exclusivamente con `test_c3_07_…`. Sin esa prueba, la condición
+#   podría ampliarse a «validar siempre» sin que nada se queje, y una raza dada de baja
+#   invalidaría la edición de campos ajenos a la raza de un lote histórico.
+# · M3 y M4 separan alta y edición: cada uno mata exactamente los dos casos de su
+#   superficie (M3 -> c3_03/c3_04; M4 -> c3_05/c3_06), de modo que ninguna de las dos
+#   llamadas puede eliminarse «porque la otra cubre».
+# · M1 (KILLED) reproduce la premisa RED declarada en la ficha: al desaparecer la rama
+#   «Raza no encontrado», un `breed_id` inventado vuelve a romper contra la clave foránea
+#   `lots.breed_id -> breeds.id` en el `flush` — `test_c3_03` falla en la aserción de
+#   estado (213) y `test_c3_05` en la de estado (245): la mutación devuelve el `500` que
+#   el commit elimina. Con la rama presente, ambas responden `400` `BR-07`.
+# · M6 muere por 6 casos, entre ellos los dos de control (`c3_01`, `c3_08`, con razas
+#   vigentes) y los de baja (`c3_04`, `c3_06`). `c3_05` y `c3_07` caen en cascada: su
+#   helper `_lote_con_raza` crea el lote con `raza_activa`, que con la condición invertida
+#   es rechazada en el alta (línea 235). `c3_02` (sin raza) sobrevive a todas las
+#   mutaciones, como debe: `breed_id` es opcional y ninguna pasa por esa rama.
+# · Ninguna mutación SOBREVIVE. No se tocó ningún test y no se añadió ninguno.
+#
+# --- Regresión posterior (tras restaurar el archivo) ---
+# 1) bash backend/scripts/run_tests.sh tests/test_sec04_01_c3_lot_breed_05.py
+#    -> 8 passed, 1 warning in 5.32s  (rc=0)
+# 2) bash backend/scripts/run_tests.sh tests/test_r203_lot_reference_tenancy.py
+#    -> 6 passed, 1 warning in 4.52s  (rc=0)
+#    (la otra familia de referencias del lote —área, galpón, línea genética— conserva su
+#     contrato `BR-07`; el helper nuevo no la altera)
+#
+# --- Cierre ---
+# Mutaciones aplicadas: 6 · KILLED: 6 · SURVIVED: 0
+# Restauración final: git restore --source=ab05da2d191a178dc54121e5793432280344479a -- backend/app/lots/service.py
+#   git diff --quiet -- backend/app/lots/service.py                              -> rc=0
+#   git diff --quiet ab05da2d191a178dc54121e5793432280344479a -- backend frontend e2e -> rc=0
+#   git status --short | grep -v '^??'                                           -> vacío (grep rc=1)
+#   git rev-parse HEAD -> ab05da2d191a178dc54121e5793432280344479a (sin cambios versionados)
+# Nota: no se transcribe ningún DSN, URL de base de datos, contraseña ni token. Los mensajes
+#       de fallo de pytest no se copian aquí; solo los identificadores de prueba y la línea
+#       de aserción.

@@ -4,12 +4,12 @@
 
 > Ninguna fase se ejecuta sin la ratificación de las decisiones que la preceden. **Una migración por entidad:** no hay migración conjunta. Cada fase es una SPEC con su regresión, mutaciones y certificación, y se publica solo en `develop` (sin PR, sin tocar `main`, sin producción).
 >
-> **Excepción ya ejecutada:** la fase **D0 (contención SEC-04-01 C-1/C-2) está COMPLETADA** el 22-12-2026 por autorización expresa de la propietaria (no exige el modelo definitivo): implementación `c5685c7`, pruebas y evidencia `af0a403`. Todas las demás fases siguen sin ejecutar.
+> **Excepción ya ejecutada:** la fase **D0 (contención SEC-04-01 C-1/C-2, más C-3 y el seguimiento en frontend) está COMPLETADA** el 22-12-2026 por autorización expresa de la propietaria y por lo recomendado que no exige el modelo definitivo: C-1/C-2 en `c5685c7` con pruebas y evidencia `af0a403`; seguimiento de frontend en `9215a09`; C-3 en `ab05da2`. Todas las demás fases siguen sin ejecutar.
 
 ## Orden y dependencias
 
 ```
-D0-contención C-1/C-2          ── COMPLETADA el 22-12-2026 (c5685c7, pruebas af0a403)
+D0-contención C-1/C-2 + C-3 + frontend ── COMPLETADA el 22-12-2026 (c5685c7/af0a403, frontend 9215a09, C-3 ab05da2)
 B1  DEC-12, DEC-09, DEC-04     ── sin migración, sin dependencias
 A1  DEC-08 + DEC-13            ── migración 1: lots.hatchery_id
 A2  DEC-11 → DEC-10            ── migración 2: operational_events.destination_hatchery_id
@@ -86,11 +86,12 @@ A1 y A2 son independientes entre sí y se publican por separado. Guardas del arn
 ## Fase D — seguridad de catálogos (DEC-14)
 
 ### D0 · Contención — COMPLETADA (22-12-2026)
-- **ESTADO:** `COMPLETADA` · C-1 y C-2 autorizadas por la propietaria y aplicadas en `develop`. `IMPLEMENTATION_SHA = c5685c793947c4f12d3fad4ef1e4eb62a49cc897`, `TEST_EVIDENCE_SHA = af0a403210d15953a243cce75bec80ee8bec8423`. C-3 (validar `breed_id` en el alta de lote) **NO aplicada / pendiente**. DEC-14 (modelo definitivo A/B/C) sigue pendiente de ratificación.
-- **RESULTADO:** `PRODUCT_CODE_CHANGED = YES` solo en `backend/app/masters/service.py` (`_CATALOGOS_SOLO_AUTORIDAD_GLOBAL` `{breeds, productive_phases}`, `_exigir_autoridad_global()` con `403` antes de resolver la fila, `_verificar_linea_genetica` vía `verificar_catalogo_de_empresa`); `NEW_MIGRATIONS = 0`; la lectura no cambia (ambas empresas siguen viendo razas y fases). La autoridad global sin empresa solo admite líneas de plataforma y un `PUT`/`DELETE` le da `404` por el filtro de inquilino *fail-closed* preexistente (OD-14.d).
-- **PENDIENTE DE D0:** ocultar o desactivar en frontend la edición de razas y fases para roles de empresa (no implementado; requiere confirmación de alcance); C-3; y la ratificación de DEC-14, que abre D1.
+- **ESTADO:** `COMPLETADA` · C-1 y C-2 autorizadas por la propietaria y aplicadas en `develop`; **C-3 y el seguimiento de frontend, completados** el 22-12-2026 con lo recomendado que no requiere ratificación de dominio. `IMPLEMENTATION_SHA = c5685c793947c4f12d3fad4ef1e4eb62a49cc897`, `TEST_EVIDENCE_SHA = af0a403210d15953a243cce75bec80ee8bec8423`, `FRONTEND_SHA = 9215a09d95bfbf44b9d3b9ef695030451302faec`, `C3_SHA = ab05da2d191a178dc54121e5793432280344479a`. DEC-14 (modelo definitivo A/B/C) sigue pendiente de ratificación y abre D1.
+- **RESULTADO:** `PRODUCT_CODE_CHANGED = YES` en `backend/app/masters/service.py` (`_CATALOGOS_SOLO_AUTORIDAD_GLOBAL` `{breeds, productive_phases}`, `_exigir_autoridad_global()` con `403` antes de resolver la fila, `_verificar_linea_genetica` vía `verificar_catalogo_de_empresa`), en `backend/app/lots/service.py` (C-3: la raza del lote debe existir y estar vigente al crear y al cambiarla, `400 BR-07` «Raza no encontrado»/«Raza inactiva», semántica `OD-21` en la edición) y en el frontend (`frontend/src/pages/masters/MasterListPage.tsx` y `frontend/public/locales/{es,en}/translation.json`: `breeds` y `productive-phases` de solo lectura para quien no es SuperAdmin, con aviso i18n); `NEW_MIGRATIONS = 0`; la lectura no cambia (ambas empresas siguen viendo razas y fases). La autoridad global sin empresa solo admite líneas de plataforma y un `PUT`/`DELETE` le da `404` por el filtro de inquilino *fail-closed* preexistente (OD-14.d); ampliar `_CONTROL_GLOBAL` toca una superficie certificada de OD-14 y queda como decisión.
+- **PRUEBAS:** C-1/C-2: 23 casos en verde sin `xfail`, matriz de 86 casos, 8/8 mutantes KILLED y 14 archivos de aislamiento en verde; regresión completa del backend en verde (`S8-regresion-completa-c1c2.log`: 2358 passed, 60 skipped). Frontend: 4 casos nuevos (RED 2 → GREEN 4), 139 archivos / 868 pruebas en verde, `tsc -b` y `vite build` limpios (`F1-frontend-global-readonly.log`). C-3: 8 casos nuevos (RED 4 → GREEN 8), 50 archivos de lotes y aislamiento en verde, mutación M1..M6 6/6 KILLED (`C3-targeted.log`, `C3-mutaciones.log`); regresión completa del backend tras C-3 **PASS** (`S9-regresion-completa-c3.log`: arnés completo, 2366 passed, 60 skipped, 0 failed, 0 errores, 35 min 51 s, sobre `ab05da2` con producto idéntico; = las 2358 previas + las 8 de C-3).
+- **PENDIENTE DE D0:** la ratificación de DEC-14 (modelo definitivo A/B/C), que abre D1, y la limitación OD-14.d.
 
-#### Plan original de D0 (queda como referencia de lo previsto; el `router.py` y el frontend no se tocaron)
+#### Plan original de D0 (queda como referencia de lo previsto; `router.py` no se tocó y el frontend se tocó después, en `9215a09`, para el seguimiento de solo lectura)
 - **PRECONDITIONS:** autorización expresa de C-1 y/o C-2 (`DEC14_RAZAS_Y_CATALOGOS_GLOBALES.md` §6); consulta de impacto a la base real (qué roles de empresa tienen `masters` de escritura y qué razas crearon).
 - **OWNER_DECISIONS:** autorización de la contención (no exige el modelo definitivo).
 - **FILES:** `backend/app/masters/router.py`, `backend/app/masters/service.py`, retirar los `xfail` de `backend/tests/test_sec04_01_shared_catalogs_05.py`; frontend: ocultar acciones de edición en razas y fases para roles de empresa.
