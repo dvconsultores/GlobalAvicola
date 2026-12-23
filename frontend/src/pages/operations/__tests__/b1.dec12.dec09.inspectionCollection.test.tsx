@@ -41,6 +41,7 @@ import {
   errorDeParametro,
   declaraInspeccionDeTransporte,
   errorDeInspeccionDeTransporte,
+  sinParametrosVaciosDeInspeccion,
 } from '../transportInspection'
 import { errorDeRecoleccionSinCantidad } from '../operationPayload'
 
@@ -216,6 +217,35 @@ describe('DEC-12 · errorDeInspeccionDeTransporte (compuerta por tipo de evento)
 
   it('DEC12-14 · los demás tipos de evento no tienen regla propia aquí', () => {
     expect(errorDeInspeccionDeTransporte({ event_type: 'farm_inspection' })).toBeNull()
+  })
+})
+
+// ══════════════════════════════════════════════════════════════════════════════
+//  `DEC-12` · la purga de claves `transport_*` vacías antes del POST (`F-M3`)
+// ══════════════════════════════════════════════════════════════════════════════
+
+describe('DEC-12 · sinParametrosVaciosDeInspeccion (una inspección vacía no declara)', () => {
+  it('DEC12-26 · purga las claves transport_* vacías y conserva las demás intactas', () => {
+    const limpio = sinParametrosVaciosDeInspeccion({
+      transport_temperature: '', transport_density: null,
+      transport_cage_condition: 'good', otro: 1,
+    })
+    expect(limpio).toEqual({ transport_cage_condition: 'good', otro: 1 })
+    expect(Object.keys(limpio || {}).sort()).toEqual(['otro', 'transport_cage_condition'])
+  })
+
+  it('DEC12-27 · sin claves que purgar devuelve el mismo contenido; NaN y undefined se purgan', () => {
+    expect(sinParametrosVaciosDeInspeccion({})).toEqual({})
+    expect(sinParametrosVaciosDeInspeccion({
+      transport_temperature: Number.NaN, transport_duration_min: undefined,
+      transport_hygiene: '   ', transport_ventilation: 'regular',
+    })).toEqual({ transport_ventilation: 'regular' })
+  })
+
+  it('DEC12-28 · el cero numérico y el texto no vacío son valores informados y se conservan', () => {
+    expect(sinParametrosVaciosDeInspeccion({
+      transport_temperature: 0, transport_density: '0', transport_cage_condition: 'good',
+    })).toEqual({ transport_temperature: 0, transport_density: '0', transport_cage_condition: 'good' })
   })
 })
 
@@ -465,6 +495,47 @@ describe('DEC-09 · recolección de huevos informa cantidades', () => {
     const payload = await guardar()
     expect(payload.house_id).toBe(55)
     expect(payload.egg_movements).toEqual([{ egg_type: 'dirty', quantity: 100 }])
+  })
+})
+
+// ══════════════════════════════════════════════════════════════════════════════
+//  `DEC-12` · `F-M3` — escribir un parámetro y borrarlo no deja una inspección vacía
+// ══════════════════════════════════════════════════════════════════════════════
+
+describe('DEC-12 · borrar el último parámetro escrito no declara una inspección vacía', () => {
+  const escribirYborrar = (campo: string, valor: string) => {
+    cambio(campo, valor)
+    cambio(campo, '')
+  }
+  const sinMensajeDeBloqueo = () => {
+    expect(screen.queryAllByText('operations.transportInspectionRequired')).toEqual([])
+  }
+
+  it('DEC12-29 · salida de aves: temperatura 22 borrada ⇒ POST sin claves transport_* y sin bloqueo', async () => {
+    montar()
+    await abrirEvento(/Progenitoras — Cría/, /bird_exit/)
+    await elegirEnSelector(/Seleccionar lote/, /L-GP-2099-02/)
+    cambio('bird_movements.0.quantity', '12')
+    await elegirEnSelector(/Seleccionar transporte/, /ABC-123/)
+    escribirYborrar('extra_data.transport_temperature', '22')
+    const payload = await guardar()
+    expect(payload.transport_id).toBe(1)
+    expect(clavesDeTransporte(payload)).toEqual([])
+    expect(payload.extra_data?.transport_temperature).toBeUndefined()
+    sinMensajeDeBloqueo()
+  })
+
+  it('DEC12-30 · despacho de huevos: temperatura 22 borrada ⇒ POST sin claves transport_* y sin bloqueo', async () => {
+    montar()
+    await abrirEvento(/Progenitoras — Producción/, /egg_dispatch/)
+    await elegirEnSelector(/Seleccionar lote/, /L-GP-2099-02/)
+    await elegirEnSelector(/Seleccionar transporte/, /ABC-123/)
+    escribirYborrar('extra_data.transport_temperature', '22')
+    const payload = await guardar()
+    expect(payload.transport_id).toBe(1)
+    expect(clavesDeTransporte(payload)).toEqual([])
+    expect(payload.extra_data?.transport_temperature).toBeUndefined()
+    sinMensajeDeBloqueo()
   })
 })
 

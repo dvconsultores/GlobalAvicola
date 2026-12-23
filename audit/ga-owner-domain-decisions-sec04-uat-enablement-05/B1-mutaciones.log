@@ -1,0 +1,106 @@
+# B1 · DEC-12 / DEC-09 · Prueba de sensibilidad (mutación) — inspección de transporte única
+#   (RR-35) y recolección sin cantidad rechazada (RR-36)
+# Rama: develop · Base de la mutación: e2b15dbbe4bd0124beec278ce23041712a6efe1f (IMPLEMENTATION_SHA)
+# Sin ramas, sin commit, sin `git add` de este log, sin push. Cada mutación se aplicó de una en una,
+#   un solo archivo por mutación, y se restauró siempre con:
+#     git restore --source=e2b15db -- <archivo>
+#   comprobación posterior en las 15: git diff --quiet -> rc=0 (git diff --stat vacío)
+# Suites detectoras (nunca dos a la vez):
+#   backend : cd <repo> && bash backend/scripts/run_tests.sh tests/test_b1_dec12_dec09_inspection_collection.py
+#   frontend: bash -lc 'source ~/.nvm/nvm.sh; nvm use 24 >/dev/null; cd frontend;
+#              npx vitest run src/pages/operations/__tests__/b1.dec12.dec09.inspectionCollection.test.tsx'
+# Línea base sin mutar: backend 47 passed (1 warning) · frontend 31 passed
+# Criterio: KILLED si al menos una prueba falla; SURVIVED si la suite pasa entera.
+#
+# --- Resultados (id | archivo | resultado | pruebas que fallaron) ---
+B-M1 | backend/app/operations/validators.py | KILLED | inspeccion_de_transporte_con_contenido devuelve siempre True (`return False` final -> `return True`) | 26 failed, 21 passed | test_dec12_02_formulario_vacio_es_rechazado[3 vías] · test_dec12_03_parametros_con_valores_vacios_es_rechazado[3 vías] · test_dec12_04_temperatura_fuera_de_rango_no_cuenta[9 casos] · test_dec12_06_numericos_absurdos_no_cuentan[3 vías] · test_dec12_07_un_numerico_con_texto_no_es_una_medicion[3 vías] · test_dec12_08_el_evento_propio_sin_ninguna_fila_es_rechazado · test_dec12_09_solo_el_nombre_del_parametro_no_es_inspeccion · test_dec12_10_las_observaciones_no_sustituyen_a_los_parametros · test_dec12_13_editar_extra_data_no_deja_la_inspeccion_vacia · test_dec12_19_editar_el_extra_data_no_deja_la_inspeccion_sin_parametros
+B-M2 | backend/app/operations/validators.py | KILLED | `_en_rango` ignora los límites (`numero is not None and rango[0] <= numero <= rango[1]` -> `numero is not None`) | 12 failed, 35 passed | test_dec12_04_temperatura_fuera_de_rango_no_cuenta[-1 / 50.1 / 90, en las 3 vías] · test_dec12_06_numericos_absurdos_no_cuentan[3 vías]
+B-M3 | backend/app/operations/validators.py | KILLED | `cantidad_informada_de_huevo` devuelve siempre True (`return True` al inicio) | 1 failed, 46 passed | test_dec09_01_recoleccion_sin_ninguna_cantidad_es_rechazada
+B-M4 | backend/app/operations/validators.py | KILLED | `cantidad_informada_de_huevo` trata el cero como NO informado (`is not None` -> `bool(...)` en ambas ramas: endurecimiento a «al menos una cantidad > 0», NO ratificado) | 1 failed, 46 passed | test_dec09_04_cero_explicito_solo_conserva_su_comportamiento
+B-M5 | backend/app/operations/validators.py | KILLED | `validate_contenido_de_inspeccion`: `es_la_inspeccion = False` (deja de exigir >=1 parámetro al evento `transport_inspection`) | 2 failed, 45 passed | test_dec12_08_el_evento_propio_sin_ninguna_fila_es_rechazado · test_dec12_10_las_observaciones_no_sustituyen_a_los_parametros
+B-M6 | backend/app/operations/validators.py | KILLED | `declara_inspeccion_de_transporte` devuelve siempre True (`return any(...)` -> `return True`: haría obligatorio el transporte en salida/despacho) | 3 failed, 44 passed | test_dec12_11_sin_inspeccion_sigue_aceptada[bird_exit] · test_dec12_11_sin_inspeccion_sigue_aceptada[egg_dispatch] · test_dec12_12_salida_de_aves_y_despacho_sin_extra_data_siguen_aceptados
+B-M7 | backend/app/operations/validators.py | KILLED | observations/evidence cuentan como contenido de la inspección de transporte (se añade `if _con_texto(observations) or (n_evidencias or 0) > 0: return` en la rama de transporte) | 1 failed, 46 passed | test_dec12_10_las_observaciones_no_sustituyen_a_los_parametros
+B-M8 | backend/app/operations/service.py | KILLED | se quita el guard `if event.event_type not in (BIRD_EXIT, EGG_DISPATCH)` del bloque `"observations" in cambios` (la edición de observaciones reevalúa RR-35 en la salida y el despacho) | 2 failed, 45 passed | test_dec12_17_editar_observaciones_de_salida_historica_no_bloquea · test_dec12_18_editar_observaciones_de_despacho_historico_no_bloquea
+B-M9 | backend/app/operations/service.py | KILLED | se quita el bloque `"extra_data" in cambios` completo (con su `validate_contenido_de_inspeccion`) | 2 failed, 45 passed | test_dec12_13_editar_extra_data_no_deja_la_inspeccion_vacia · test_dec12_19_editar_el_extra_data_no_deja_la_inspeccion_sin_parametros
+B-M10 | backend/app/operations/service.py | KILLED | se quita la llamada `validate_cantidades_de_recoleccion(event_type, data.egg_movements)` en el alta | 1 failed, 46 passed | test_dec09_01_recoleccion_sin_ninguna_cantidad_es_rechazada
+F-M1 | frontend/src/pages/operations/transportInspection.ts | KILLED | `inspeccionDeTransporteValida` devuelve siempre true (`return true` antes del `.some(...)`) | 9 failed, 22 passed | DEC12-01 · DEC12-02 · DEC12-05 · DEC12-06 · DEC12-12 · DEC12-13 · DEC12-20 · DEC12-23 · DEC12-25
+F-M2 | frontend/src/pages/operations/transportInspection.ts | KILLED | los rangos se ignoran (`numero >= min && numero <= max` -> `return true`) | 6 failed, 25 passed | DEC12-02 · DEC12-05 · DEC12-12 · DEC12-13 · DEC12-20 · DEC12-25
+F-M3 | frontend/src/pages/operations/transportInspection.ts | SURVIVED | la purga de claves vacías deja de purgar `if (esDeInspeccion && ausente(valor)) continue` -> `... && false)` | 0 failed, 31 passed | (ninguna)
+F-M4 | frontend/src/pages/operations/operationPayload.ts | KILLED | `errorDeRecoleccionSinCantidad` devuelve siempre null (`return 'operations.eggCollectionQuantityRequired'` -> `return null`) | 2 failed, 29 passed | DEC09-01 · DEC09-04
+F-M5 | frontend/src/pages/operations/operationPayload.ts | KILLED | `cantidadInformadaDeHuevo` cuenta el cero como no informado (`&& Number(cantidad) !== 0`) | 1 failed, 30 passed | DEC09-02
+#
+# --- Notas de lectura de los resultados ---
+# · 15 mutaciones aplicadas · KILLED 14 · SURVIVED 1.
+# · B-M2 se aplicó como «ignorar los límites conservando la finitud» (`numero is not None`) y no
+#   como `return True` literal: el objetivo declarado de la mutación es el rango, y esta forma más
+#   fina es la que lo aísla (un texto no numérico o `NaN` sigue sin contar, como debe). Mueren los
+#   dos únicos casos que dependen del rango: las temperaturas fuera de [0, 50] y los numéricos
+#   absurdos (densidad/duración por encima de su techo).
+# · B-M4 (cero como no informado) muere por `test_dec09_04_cero_explicito_solo_conserva_su_comportamiento`,
+#   la prueba del cero explícito aislado, tal como se esperaba. `test_dec09_03_cero_explicito_junto_a_otra_positiva_es_201`
+#   NO falla con esta mutación: si hay otra cantidad positiva, la recolección sigue informada. Es
+#   coherente con el límite ratificado `RP-S1-01` (el endurecimiento no se implementa) y confirma
+#   que la prueba del cero aislado es la que sostiene ese límite.
+# · B-M5 y B-M7 comparten `test_dec12_10`: quitar la exigencia de >=1 parámetro al evento propio o
+#   dejar que las observaciones sustituyan a los parámetros producen el mismo verde indebido por la
+#   misma puerta, y `test_dec12_08` es la que fija que el evento `transport_inspection` ES la
+#   inspección (B-M1 también la mata).
+# · B-M6 muere por las tres pruebas de `SPEC 015 D3` (transporte opcional en salida y despacho): son
+#   las que impiden volver a hacer obligatoria la inspección en esos dos tipos.
+# · B-M8 y B-M9 son las dos mitades de la edición: B-M8 muere por la pareja de observaciones de
+#   históricos (salida y despacho, `test_dec12_17`/`18`) y B-M9 por la pareja de edición de
+#   `extra_data` (`test_dec12_13`/`19`). Ninguna de las dos mitades puede quitarse «porque la otra
+#   cubre».
+# · F-M1 y F-M2 muestran la misma jerarquía en cliente: F-M1 (validador siempre verdadero) mata 9
+#   pruebas y F-M2 (solo los rangos) mata 6, subconjunto estricto de las anteriores.
+# · F-M4 y F-M5 separan la compuerta del asistente (`DEC09-01` unitaria + `DEC09-04` de punta a
+#   punta) del criterio de «cantidad informada» (`DEC09-02`, la del cero explícito).
+#
+# --- Mutación que SOBREVIVE · qué prueba falta (no se añadió aquí) ---
+# · F-M3 · `sinParametrosVaciosDeInspeccion` (`frontend/src/pages/operations/transportInspection.ts`).
+#   La purga de claves `transport_*` ausentes/vacías no la ejerce ninguna prueba. El único consumidor
+#   es `OperationFormPage.tsx:667` (`extra_data: sinParametrosVaciosDeInspeccion(data.extra_data)`), y
+#   las dos pruebas del asistente que tocan el tema —DEC12-18 y DEC12-21, «sin tocar la inspección ⇒
+#   no viaja ninguna clave transport_*»— nunca escriben una clave `transport_*` en el formulario: el
+#   estado de entrada no lleva esas claves y la aserción `clavesDeTransporte(payload) == []` se cumple
+#   por ausencia, no por purga. Con la mutación aplicada las 31 pruebas pasan.
+#   Prueba que faltaría (una de las dos, o ambas):
+#     (a) unitaria y directa: `sinParametrosVaciosDeInspeccion({ transport_temperature: '', transport_density: null,
+#         transport_cage_condition: 'good', otro: 1 })` ⇒ `{ transport_cage_condition: 'good', otro: 1 }`
+#         (las claves de inspección vacías no están, la que trae valor sí, las ajenas intactas), y
+#         `sinParametrosVaciosDeInspeccion({})` ⇒ `{}`;
+#     (b) de asistente: en la salida (`bird_exit`) o el despacho (`egg_dispatch`), escribir un valor en
+#         un parámetro de inspección y luego **borrarlo** (dejarlo en `''`) ⇒ el POST guarda 200 sin
+#         ninguna clave `transport_*` en `extra_data` (hoy eso depende enteramente de la purga: sin
+#         ella, la clave vacía viaja, «declara» una inspección y el servidor responde `RR-35`).
+#   Riesgo que la mutación viva deja abierto: borrar el último parámetro escrito en el formulario
+#   reenviaría una clave `transport_*` vacía, `declaraInspeccionDeTransporte` daría `true` y
+#   `errorDeInspeccionDeTransporte` bloquearía la salida o el despacho con `operations.transportInspectionRequired`.
+#   Ninguna prueba lo detecta hoy en el cliente.
+#
+# --- Regresión posterior (tras restaurar TODOS los archivos) ---
+# 1) bash backend/scripts/run_tests.sh tests/test_b1_dec12_dec09_inspection_collection.py
+#    -> 47 passed, 1 warning in 25.06s  (rc=0)
+# 2) bash -lc 'source ~/.nvm/nvm.sh; nvm use 24 >/dev/null; cd frontend; npx vitest run
+#              src/pages/operations/__tests__/b1.dec12.dec09.inspectionCollection.test.tsx'
+#    -> Test Files 1 passed (1) · Tests 31 passed (31)  (rc=0)
+#
+# --- Cierre ---
+# Mutaciones aplicadas: 15 · KILLED: 14 · SURVIVED: 1 (F-M3)
+# Restauración final (siempre desde el SHA de implementación):
+#   git restore --source=e2b15db -- backend/app/operations/validators.py
+#   git restore --source=e2b15db -- backend/app/operations/service.py
+#   git restore --source=e2b15db -- frontend/src/pages/operations/transportInspection.ts
+#   git restore --source=e2b15db -- frontend/src/pages/operations/operationPayload.ts
+#   git diff --stat                                                            -> vacío
+#   git diff --quiet                                                           -> rc=0
+#   git status --short | grep -v '^??'                                         -> vacío (grep rc=1)
+#   git status --short  -> solo los 6 untracked previos (no aparecen los 4 archivos mutados)
+#   git rev-parse HEAD -> e2b15dbbe4bd0124beec278ce23041712a6efe1f (sin cambios versionados)
+# No se tocó ningún test ni se añadió ninguno. No se transcribe ningún DSN, URL de base de datos,
+# contraseña, token ni secreto; de pytest y vitest solo se copian identificadores de prueba y
+# recuentos.
+# --- F-M3 repetida tras añadir DEC12-26..30 (sin tocar código de producción) ---
+# Mutación: frontend/src/pages/operations/transportInspection.ts · `if (esDeInspeccion && ausente(valor)) continue` -> `if (esDeInspeccion && false) continue`
+# npx vitest run src/pages/operations/__tests__/b1.dec12.dec09.inspectionCollection.test.tsx -> 2 failed | 34 passed (36)
+F-M3 (repetida tras añadir DEC12-26..): KILLED por DEC12-26, DEC12-27

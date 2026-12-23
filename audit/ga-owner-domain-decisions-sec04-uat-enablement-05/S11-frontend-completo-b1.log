@@ -1,0 +1,17 @@
+Not implemented: navigation to another Document
+Not implemented: navigation to another Document
+Not implemented: HTMLCanvasElement's getContext() method: without installing the canvas npm package
+Not implemented: HTMLCanvasElement's getContext() method: without installing the canvas npm package
+Not implemented: HTMLCanvasElement's getContext() method: without installing the canvas npm package
+Not implemented: HTMLCanvasElement's getContext() method: without installing the canvas npm package
+
+ Test Files  140 passed (140)
+      Tests  903 passed | 1 skipped (904)
+   Start at  22:37:31
+   Duration  176.00s (transform 6.55s, setup 15.39s, import 84.54s, tests 138.38s, environment 233.03s)
+
+tsc_rc=0
+
+[33m[INEFFECTIVE_DYNAMIC_IMPORT] [0msrc/stores/company.store.ts is dynamically imported by src/stores/auth.store.ts but also statically imported by src/components/layout/Header.tsx, src/pages/admin/UnitAccessPage.tsx, src/pages/dashboard/DashboardPage.tsx, src/pages/operations/ProcessStagePage.tsx, src/pages/sap/SapManagerPage.tsx, ..., dynamic import will not move module into another chunk.
+
+✓ built in 2.05s
