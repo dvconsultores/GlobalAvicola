@@ -1,0 +1,133 @@
+================================================================================
+B1 · backend — `DEC-12` (inspección de transporte, `RR-35`) y `DEC-09`
+(recolección de huevos sin cantidad, `RR-36`) — ejecución dirigida
+================================================================================
+Rama: develop (sin commit, sin push, sin git add)
+Alcance: backend/app/operations/validators.py  +  backend/app/operations/service.py
+         + backend/tests/test_b1_dec12_dec09_inspection_collection.py
+arnés: bash backend/scripts/run_tests.sh tests/test_b1_dec12_dec09_inspection_collection.py
+       (una sola suite por corrida, nunca en paralelo)
+Salidas saneadas: DSN, URL de BD y tokens redactados. Sin frontend, sin migraciones,
+sin workflows, sin .env; no se ejecutó la regresión de otros archivos (la hace el
+orquestador).
+
+--------------------------------------------------------------------------------
+1 · Defecto de la prueba (marco de fechas) — corregido
+--------------------------------------------------------------------------------
+El helper `_evento_historico` (tests/test_uat_s2_owner_decisions_a.py) inserta un
+`OperationalEvent` por SQLAlchemy y espera un objeto `date`/`datetime`; el archivo
+nuevo le pasaba `iso_days_ago(7)` (str), y asyncpg lo rechazaba con
+  DataError: invalid input for query argument $6: '2026-12-15'
+  ('str' object has no attribute 'toordinal')
+Afectaba a test_dec12_15, test_dec12_16 y test_dec09_06.
+
+Corrección: las tres llamadas pasan `days_ago(7)` (objeto `date`), la misma forma
+que usan test_uat_s2_owner_decisions_b.py (`OD02-08`, `OD03-07`) y
+test_uat_s2_owner_decisions_a.py (`OD05-04`). El archivo de pruebas no contiene
+ningún literal ISO de fecha; todas sus fechas salen de `tests/time_reference.py`
+(`iso_days_ago`, `days_ago`, `recent_event_date`). Ninguna aserción se debilitó.
+
+--------------------------------------------------------------------------------
+2 · Riesgo de datos antiguos cerrado en producto — service.py
+--------------------------------------------------------------------------------
+`OperationsService.validar_cantidades_del_candidato`, bloque
+`if "observations" in cambios:`. Editar SOLO las observaciones de una salida de
+aves (`bird_exit`) o de un despacho de huevos (`egg_dispatch`) antiguos —cuyo
+formulario guardó las seis claves `transport_*` en blanco— reevaluaba `RR-35` y
+bloqueaba una edición ajena a la inspección de transporte.
+
+Corrección: en ese bloque, `validate_contenido_de_inspeccion` no se llama para
+`bird_exit` ni `egg_dispatch`.
+Sigue igual que antes:
+  * `farm_inspection` -> `RR-28` (estado candidato);
+  * `hatchery_inspection` -> `validate_minimos_de_incubadora`;
+  * `transport_inspection` -> `RR-35` como estado candidato (el evento ES la
+    inspección).
+El bloque `if "extra_data" in cambios:` NO cambia: sigue validando siempre
+(cambiar el `extra_data` para dejar la inspección declarada sin ningún parámetro
+válido es justo el caso que `RR-35` protege).
+
+Casos nuevos añadidos al archivo de pruebas (4 casos, mismo helper
+`_evento_historico` corregido):
+  DEC12-17  PUT de solo `observations` sobre `bird_exit` histórica con las claves
+            `transport_*` en blanco -> 200, observaciones aplicadas y `extra_data`
+            intacto.
+  DEC12-18  lo mismo sobre `egg_dispatch` histórica -> 200.
+  DEC12-19  PUT de `extra_data` que deja la salida con inspección declarada sin
+            ningún parámetro válido -> 400, `rule: RR-35`, mensaje y evento sin
+            cambios (el rechazo no escribe).
+  DEC12-20  PUT de `extra_data` con un parámetro válido (`transport_hygiene:
+            good`) -> 200.
+
+--------------------------------------------------------------------------------
+3 · Comprobación de que las pruebas nuevas detectan el defecto de producto
+--------------------------------------------------------------------------------
+(Ejecución intermedia: se revirtió SOLO el guardia del bloque de observaciones en
+service.py, manteniendo validators.py; después se restauró y se verificó con
+`diff -q` contra la copia de /tmp: idéntica.)
+
+mando: ... test_b1_dec12_dec09_inspection_collection.py -k "dec12_17 or dec12_18 or dec12_19 or dec12_20"
+  FAILED test_dec12_17_editar_observaciones_de_salida_historica_no_bloquea
+  FAILED test_dec12_18_editar_observaciones_de_despacho_historico_no_bloquea
+  2 failed, 2 passed, 43 deselected
+  detalle del fallo: 400 {"detail":"Registre al menos un parámetro de la inspección
+  de transporte con un valor válido ...","rule":"RR-35"} en lugar de 200.
+
+--------------------------------------------------------------------------------
+4 · GREEN del archivo (con producto actual, incluida la corrección del punto 2)
+--------------------------------------------------------------------------------
+mando: bash backend/scripts/run_tests.sh tests/test_b1_dec12_dec09_inspection_collection.py
+  ── 4/5 · Verificando esquema e integridad de la cadena ──
+     tablas=65 (55 + alembic_version) · head en BD=i4d5e6f7a8b9 · head en código=i4d5e6f7a8b9
+  collected 47 items
+  tests/test_b1_dec12_dec09_inspection_collection.py ..................... [ 44%]
+  ..........................                                               [100%]
+  ======================== 47 passed, 1 warning in 46.26s ========================
+  (el warning es la DeprecationWarning de `crypt` en passlib, ajena a este trabajo;
+   el rastro "error reading bcrypt version" lo imprime passlib al sembrar, también
+   preexistente y ajeno.)
+
+  Reparto (contando los `parametrize`): 37 casos `DEC-12` (`RR-35`, `DEC12-01..16`)
+  + 4 casos nuevos de edición (`DEC12-17..20`) + 6 casos `DEC-09` (`RR-36`,
+  `DEC09-01..06`) = 47.
+
+--------------------------------------------------------------------------------
+5 · RED sobre el código antiguo (stash de los dos archivos de producto)
+--------------------------------------------------------------------------------
+mando: git stash push -- backend/app/operations/validators.py backend/app/operations/service.py
+       bash backend/scripts/run_tests.sh tests/test_b1_dec12_dec09_inspection_collection.py
+  collected 47 items
+  =================== 27 failed, 20 passed, 1 warning in 44.78s ===================
+
+  Fallan exactamente los casos de RECHAZO, que es lo que la regla nueva produce:
+    DEC12-02 (formulario vacío) x3 vías
+    DEC12-03 (valores vacíos / solo espacios) x3
+    DEC12-04 (temperatura fuera de rango: -1, 50.1, 90) x3 x3
+    DEC12-06 (densidad y duración absurdas) x3
+    DEC12-07 (numérico con texto) x3
+    DEC12-08 (evento transport_inspection sin filas)
+    DEC12-09 (solo el nombre del parámetro)
+    DEC12-10 (observaciones no sustituyen a los parámetros)
+    DEC12-13 (editar extra_data no deja la inspección vacía)
+    DEC12-19 (editar extra_data no deja la inspección sin parámetros)
+    DEC09-01 (recolección sin ninguna cantidad informada)
+  Pasan (20) los casos «sigue aceptado / sigue legible», como se esperaba:
+    DEC12-01, DEC12-05, DEC12-11 x2, DEC12-12, DEC12-14, DEC12-15, DEC12-16,
+    DEC12-17, DEC12-18, DEC12-20, DEC09-02..06.
+
+mando: git stash pop
+  -> backend/app/operations/service.py    |  33 +++++-
+     backend/app/operations/validators.py | 197 +++++++++++++++++++++++++++++++++--
+     2 files changed, 217 insertions(+), 13 deletions(-)
+  `grep -c RR-35 validators.py` = 2 · guardia de observaciones presente en
+  service.py:1528. `git stash list` vacío.
+Repetición del GREEN tras el pop: 47 passed, 1 warning in 46.26s.
+
+--------------------------------------------------------------------------------
+6 · Estado del árbol (informativo; no se hizo git add)
+--------------------------------------------------------------------------------
+  M backend/app/operations/service.py
+  M backend/app/operations/validators.py
+  ?? backend/tests/test_b1_dec12_dec09_inspection_collection.py
+Sin commit, sin push, sin ramas nuevas. Sin cambios en frontend, migraciones,
+workflows ni .env.

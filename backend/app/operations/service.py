@@ -68,9 +68,11 @@ from .validators import (
     # `GA-UAT-BREEDER-CRIA-S2` · `spec 020 §6`: el lote de la vacuna y el motivo de la baja (`RR-31`, `RR-32`).
     validate_lote_de_vacuna,
     validate_motivo_de_la_baja,
-    # `spec 020 §6`: contenido de la inspección (`RR-28`) y distribución con aves (`RR-29`).
+    # `spec 020 §6`: contenido de la inspección (`RR-28` / `DEC-12`) y distribución con aves (`RR-29`).
     validate_contenido_de_inspeccion,
     validate_distribucion_con_aves,
+    # `DEC-09` (`RP-S1-01`): la recolección de huevos informa al menos una cantidad (`RR-36`).
+    validate_cantidades_de_recoleccion,
     # `SPEC 021` B: mínimos y equipos de incubadora.
     validate_minimos_de_incubadora,
     validate_equipos_de_incubacion,
@@ -1080,8 +1082,14 @@ class OperationsService:
         # (`RR-31`) y el motivo de la baja o el descarte (`RR-32`).
         validate_lote_de_vacuna(event_type, data.vaccine_lot_number)
         validate_motivo_de_la_baja(event_type, data.cause_id, data.cull_cause_id)
-        validate_contenido_de_inspeccion(event_type, data.inspection_details, data.observations)
+        # `DEC-12` (`RP-S1-04`): un solo validador para la inspección de transporte, en las tres
+        # vías que la guardan (evento propio, salida de aves y despacho de huevos). El `extra_data`
+        # es donde el formulario de la salida y del despacho deja los seis parámetros.
+        validate_contenido_de_inspeccion(event_type, data.inspection_details, data.observations,
+                                         extra_data=data.extra_data)
         validate_distribucion_con_aves(event_type, data.bird_movements)
+        # `DEC-09` (`RP-S1-01`): una recolección sin ninguna cantidad informada no se guarda.
+        validate_cantidades_de_recoleccion(event_type, data.egg_movements)
         validate_minimos_de_incubadora(event_type, data.egg_movements, data.hatchery_params,
                                        data.inspection_details, data.observations)
         await validate_equipos_de_incubacion(self.db, data.hatchery_params)
@@ -1510,12 +1518,29 @@ class OperationsService:
         if "vaccine_lot_number" in cambios:
             validate_lote_de_vacuna(event.event_type, cambios["vaccine_lot_number"])
         if "observations" in cambios:  # `RR-28`: la inspección no puede quedar sin contenido (estado candidato)
-            validate_contenido_de_inspeccion(
-                event.event_type, event.inspection_details, cambios["observations"], len(event.evidences or []))
+            # `DEC-12`: editar **solo** las observaciones no es editar la inspección de transporte.
+            # La salida de aves y el despacho de huevos antiguos guardaron en su `extra_data` las
+            # claves `transport_*` del formulario en blanco, y reevaluar `RR-35` con ellas bloquearía
+            # una edición ajena a la inspección. La inspección de transporte se reevalúa cuando se
+            # toca el `extra_data` —que es donde vive en esos dos tipos— y en el evento que **es** la
+            # inspección (`transport_inspection`). `RR-28` de la granja y los mínimos de incubadora
+            # siguen igual.
+            if event.event_type not in (models.EventType.BIRD_EXIT, models.EventType.EGG_DISPATCH):
+                validate_contenido_de_inspeccion(
+                    event.event_type, event.inspection_details, cambios["observations"], len(event.evidences or []),
+                    extra_data=event.extra_data)
             if event.event_type == models.EventType.HATCHERY_INSPECTION:
                 validate_minimos_de_incubadora(
                     event.event_type, None, event.hatchery_params, event.inspection_details,
                     cambios["observations"], len(event.evidences or []))
+        if "extra_data" in cambios:
+            # `DEC-12`: editar el `extra_data` de la salida o del despacho que declara una
+            # inspección de transporte no puede dejarla sin ningún parámetro válido (estado
+            # candidato). El evento que no declara inspección no se toca: el transporte es
+            # opcional en esos dos tipos (`SPEC 015 D3`).
+            validate_contenido_de_inspeccion(
+                event.event_type, event.inspection_details, event.observations,
+                len(event.evidences or []), extra_data=cambios["extra_data"])
         if any(k in cambios for k in ("cause_id", "cull_cause_id")):
             validate_motivo_de_la_baja(
                 event.event_type,

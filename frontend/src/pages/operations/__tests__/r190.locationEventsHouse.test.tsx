@@ -185,6 +185,10 @@ describe('R-190 · galpón del evento en location_events (sin recepción)', () =
     await abrirEvento(/Progenitoras — Cría/, /transport_inspection/)
     await elegirEnSelector(/Seleccionar lote/, /L-GP-2099-01/)
     await elegirEnSelector(/Galpón del evento/, /Galpón 1/)
+    // `DEC-12` (ratificada el 22-12-2026) · `RR-35`: el evento es la inspección y exige ≥1
+    // parámetro válido; sin él el asistente ya no envía el alta. El caso sigue mirando el
+    // `house_id` derivado del selector, ahora con una temperatura dentro del rango.
+    cambio('inspection_details.2.value', '22')
     const payload = await guardar()
     expect(payload.house_id).toBe(11)
   })

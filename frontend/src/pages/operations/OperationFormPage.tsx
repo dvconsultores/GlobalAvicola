@@ -7,9 +7,11 @@ import { useNavigate, useSearchParams } from 'react-router-dom'
 import { ChevronLeft, Plus, Trash2 } from 'lucide-react'
 import api from '../../services/api'
 import { useToast, getErrorMessage } from '../../components/Toast'
-import { serializarAlmacenamientoDeHuevos, serializarMovimientosDeAves, serializarMovimientosDeAlimento, serializarParamsDeIncubadora, identificadorDeOrdenSap, resolverUbicacionDelEvento, resolverStageDelAsistente, limpiarVacios, anclarCampoEnPrimeraFila, validarReglasDeNacimiento, validarObligatoriosDeOperacion } from './operationPayload'
+import { serializarAlmacenamientoDeHuevos, serializarMovimientosDeAves, serializarMovimientosDeAlimento, serializarParamsDeIncubadora, identificadorDeOrdenSap, resolverUbicacionDelEvento, resolverStageDelAsistente, limpiarVacios, anclarCampoEnPrimeraFila, validarReglasDeNacimiento, validarObligatoriosDeOperacion, errorDeRecoleccionSinCantidad } from './operationPayload'
 import { hoyISO } from '../../utils/dates'
 import { maquinasDeLaPlanta, maquinaCompatible } from './hatcheryMachines'
+import TransportInspectionFields from './TransportInspectionFields'
+import { errorDeInspeccionDeTransporte, sinParametrosVaciosDeInspeccion } from './transportInspection'
 import SearchSelect from '../../components/ui/SearchSelect'
 import { EVENT_ICONS } from '../../components/Icon'
 import {
@@ -551,6 +553,24 @@ export default function OperationFormPage() {
           setSubmitting(false)
           return
         }
+        // `DEC-12` (ratificada el 22-12-2026) · `RR-35`: espejo en cliente del validador único
+        // de la inspección de transporte. En la salida y el despacho el transporte es opcional
+        // (`SPEC 015 D3`): sin ninguna clave `transport_*` no hay inspección que validar. El
+        // evento `transport_inspection` ES la inspección y exige ≥1 parámetro válido.
+        const faltaDeInspeccion = errorDeInspeccionDeTransporte(data as any)
+        if (faltaDeInspeccion) {
+          setUbicacionError(faltaDeInspeccion)
+          setSubmitting(false)
+          return
+        }
+        // `DEC-09` (ratificada el 22-12-2026) · `RR-36`: una recolección sin ninguna cantidad
+        // informada no describe una recolección. No se inventan ceros para los tipos sin dato.
+        const faltaDeCantidad = errorDeRecoleccionSinCantidad(data as any)
+        if (faltaDeCantidad) {
+          setUbicacionError(faltaDeCantidad)
+          setSubmitting(false)
+          return
+        }
         setUbicacionError(null)
         void firstInspectedHouseId
  // Convert per-house inspection rows into inspection_details records with house_id
@@ -641,6 +661,10 @@ export default function OperationFormPage() {
  farm_id: data.farm_id ?? (data.event_type === 'hatchery_inspection' ? undefined : derivedFarmId),
  house_id: data.house_id ?? derivedHouseId,
  observations,
+ // `DEC-12`: una inspección que la persona no llenó no «declara» claves `transport_*` —
+ // el servidor las leería como una inspección vacía y la rechazaría (`RR-35`). El transporte
+ // sigue siendo opcional en la salida y el despacho (`SPEC 015 D3`).
+ extra_data: sinParametrosVaciosDeInspeccion(data.extra_data),
  bird_movements: movimientosAves,
  egg_movements: movimientosHuevo,
  // `R-189 (F-01d)`: alimento e incubadora también se serializan — el `[{}]` de arranque nunca viaja.
@@ -1145,51 +1169,15 @@ export default function OperationFormPage() {
  </div>
 
  {/* ── Transport inspection (only when transport is selected) ── */}
+ {/* `DEC-12`: un solo componente para las tres pantallas; las claves `transport_*` de
+     `extra_data` no cambian y ningún parámetro es obligatorio. */}
  {transportId && (
- <div className="bg-amber-50 border border-amber-100 rounded-lg p-3 space-y-3">
- <p className="text-sm font-semibold text-amber-800">{t('operations.transportInspection', 'Inspección del transporte')}</p>
- <div className="grid grid-cols-1 gap-3">
- <div>
- <label className="text-xs font-medium text-amber-700">{t('operations.cageCondition', 'Estado de jaulas')}</label>
- <select {...register('extra_data.transport_cage_condition' as any)} className="w-full h-10 px-2 border border-amber-200 rounded-lg text-sm bg-white">
- <option value="">{t('operations.selectType', 'Seleccionar...')}</option>
- <option value="good">{t('operations.good', 'Bueno')}</option>
- <option value="regular">{t('operations.regular', 'Regular')}</option>
- <option value="bad">{t('operations.bad', 'Malo')}</option>
- </select>
- </div>
- <div>
- <label className="text-xs font-medium text-amber-700">{t('operations.densityBirdsM2', 'Densidad (aves/m²)')}</label>
- <input type="number" inputMode="decimal" step="0.1" min="0" {...register('extra_data.transport_density' as any, { valueAsNumber: true })} className="w-full h-10 px-2 border border-amber-200 rounded-lg text-sm bg-white" />
- </div>
- <div>
- <label className="text-xs font-medium text-amber-700">{t('operations.temperature', 'Temperatura (°C)')}</label>
- <input type="number" inputMode="decimal" step="0.1" min="0" max="50" {...register('extra_data.transport_temperature' as any, { valueAsNumber: true })} className="w-full h-10 px-2 border border-amber-200 rounded-lg text-sm bg-white" placeholder="22" />
- </div>
- <div>
- <label className="text-xs font-medium text-amber-700">{t('operations.ventilation', 'Ventilación')}</label>
- <select {...register('extra_data.transport_ventilation' as any)} className="w-full h-10 px-2 border border-amber-200 rounded-lg text-sm bg-white">
- <option value="">{t('operations.selectType', 'Seleccionar...')}</option>
- <option value="good">{t('operations.good', 'Buena')}</option>
- <option value="regular">{t('operations.regular', 'Regular')}</option>
- <option value="bad">{t('operations.bad', 'Mala')}</option>
- </select>
- </div>
- <div>
- <label className="text-xs font-medium text-amber-700">{t('operations.hygiene', 'Higiene del vehículo')}</label>
- <select {...register('extra_data.transport_hygiene' as any)} className="w-full h-10 px-2 border border-amber-200 rounded-lg text-sm bg-white">
- <option value="">{t('operations.selectType', 'Seleccionar...')}</option>
- <option value="good">{t('operations.good', 'Buena')}</option>
- <option value="regular">{t('operations.regular', 'Regular')}</option>
- <option value="bad">{t('operations.bad', 'Mala')}</option>
- </select>
- </div>
- <div>
- <label className="text-xs font-medium text-amber-700">{t('operations.durationMin', 'Duración viaje (min)')}</label>
- <input type="number" inputMode="decimal" min="0" {...register('extra_data.transport_duration_min' as any, { valueAsNumber: true })} className="w-full h-10 px-2 border border-amber-200 rounded-lg text-sm bg-white" placeholder="30" />
- </div>
- </div>
- </div>
+ <TransportInspectionFields
+ modo="extraData"
+ register={register}
+ watch={watch}
+ placeholderTemperatura="22"
+ />
  )}
 
  {/* Same-house transition note */}
@@ -1328,51 +1316,16 @@ export default function OperationFormPage() {
  </div>
 
  {/* ── Transport inspection (only when transport is selected) ── */}
+ {/* `DEC-12`: el mismo componente que la salida y el evento; aquí la densidad se rotula
+     «Huevos por bandeja» y la temperatura sugiere 18 °C, como hasta ahora. */}
  {transportId && (
- <div className="bg-amber-50 border border-amber-100 rounded-lg p-3 space-y-3">
- <p className="text-sm font-semibold text-amber-800">{t('operations.transportInspection', 'Inspección del transporte')}</p>
- <div className="grid grid-cols-1 gap-3">
- <div>
- <label className="text-xs font-medium text-amber-700">{t('operations.cageCondition', 'Estado de jaulas')}</label>
- <select {...register('extra_data.transport_cage_condition' as any)} className="w-full h-10 px-2 border border-amber-200 rounded-lg text-sm bg-white">
- <option value="">{t('operations.selectType', 'Seleccionar...')}</option>
- <option value="good">{t('operations.good', 'Bueno')}</option>
- <option value="regular">{t('operations.regular', 'Regular')}</option>
- <option value="bad">{t('operations.bad', 'Malo')}</option>
- </select>
- </div>
- <div>
- <label className="text-xs font-medium text-amber-700">{t('operations.eggDensity', 'Huevos por bandeja')}</label>
- <input type="number" inputMode="decimal" step="0.1" min="0" {...register('extra_data.transport_density' as any, { valueAsNumber: true })} className="w-full h-10 px-2 border border-amber-200 rounded-lg text-sm bg-white" />
- </div>
- <div>
- <label className="text-xs font-medium text-amber-700">{t('operations.temperature', 'Temperatura (°C)')}</label>
- <input type="number" inputMode="decimal" step="0.1" min="0" max="50" {...register('extra_data.transport_temperature' as any, { valueAsNumber: true })} className="w-full h-10 px-2 border border-amber-200 rounded-lg text-sm bg-white" placeholder="18" />
- </div>
- <div>
- <label className="text-xs font-medium text-amber-700">{t('operations.ventilation', 'Ventilación')}</label>
- <select {...register('extra_data.transport_ventilation' as any)} className="w-full h-10 px-2 border border-amber-200 rounded-lg text-sm bg-white">
- <option value="">{t('operations.selectType', 'Seleccionar...')}</option>
- <option value="good">{t('operations.good', 'Buena')}</option>
- <option value="regular">{t('operations.regular', 'Regular')}</option>
- <option value="bad">{t('operations.bad', 'Mala')}</option>
- </select>
- </div>
- <div>
- <label className="text-xs font-medium text-amber-700">{t('operations.hygiene', 'Higiene del vehículo')}</label>
- <select {...register('extra_data.transport_hygiene' as any)} className="w-full h-10 px-2 border border-amber-200 rounded-lg text-sm bg-white">
- <option value="">{t('operations.selectType', 'Seleccionar...')}</option>
- <option value="good">{t('operations.good', 'Buena')}</option>
- <option value="regular">{t('operations.regular', 'Regular')}</option>
- <option value="bad">{t('operations.bad', 'Mala')}</option>
- </select>
- </div>
- <div>
- <label className="text-xs font-medium text-amber-700">{t('operations.durationMin', 'Duración viaje (min)')}</label>
- <input type="number" inputMode="decimal" min="0" {...register('extra_data.transport_duration_min' as any, { valueAsNumber: true })} className="w-full h-10 px-2 border border-amber-200 rounded-lg text-sm bg-white" placeholder="30" />
- </div>
- </div>
- </div>
+ <TransportInspectionFields
+ modo="extraData"
+ register={register}
+ watch={watch}
+ densidad={{ claveI18n: 'operations.eggDensity', etiqueta: 'Huevos por bandeja' }}
+ placeholderTemperatura="18"
+ />
  )}
 
  {/* Egg type rows */}
@@ -1565,14 +1518,6 @@ export default function OperationFormPage() {
  }
 
  case 'transport_inspection': {
- const params = [
- { key: 'cage_condition', label: t('operations.cageCondition', 'Estado de jaulas'), numeric: false },
- { key: 'density', label: t('operations.densityBirdsM2', 'Densidad (aves/m²)'), numeric: true },
- { key: 'temperature', label: t('operations.temperature', 'Temperatura (°C)'), numeric: true },
- { key: 'ventilation', label: t('operations.ventilation', 'Ventilación'), numeric: false },
- { key: 'hygiene', label: t('operations.hygiene', 'Higiene del vehículo'), numeric: false },
- { key: 'duration_min', label: t('operations.durationMin', 'Duración viaje (min)'), numeric: true },
- ]
  return (
  <div className="space-y-4">
  <div>
@@ -1586,24 +1531,9 @@ export default function OperationFormPage() {
  renderLabel={(x: any) => `${x.plate} — ${x.name}`}
  />
  </div>
- {params.map((param, i) => (
- <div key={param.key} className="flex flex-wrap items-center gap-3">
- <input type="hidden" {...register(`inspection_details.${i}.parameter`)} defaultValue={param.key} />
- <span className="text-sm text-slate-600 w-full sm:w-44 shrink-0">{param.label}</span>
- {param.numeric ? (
- <input type="number" inputMode="decimal" step="0.1" {...register(`inspection_details.${i}.value`)}
- className="flex-1 h-11 px-3 border border-slate-300 rounded-lg text-sm focus:border-blue-500 outline-none" placeholder="--" />
- ) : (
- <select {...register(`inspection_details.${i}.status`)}
- className="flex-1 h-11 px-3 border border-slate-300 rounded-lg text-sm focus:border-blue-500 outline-none">
- <option value="">{t('operations.selectState', 'Seleccionar...')}</option>
- <option value="good">✅ {t('operations.good', 'Bueno')}</option>
- <option value="regular">⚠️ {t('operations.regular', 'Regular')}</option>
- <option value="bad">❌ {t('operations.bad', 'Malo')}</option>
- </select>
- )}
- </div>
- ))}
+ {/* `DEC-12`: el evento ES la inspección — las seis filas `inspection_details` son las
+     mismas del componente compartido con la salida y el despacho. */}
+ <TransportInspectionFields modo="evento" register={register} watch={watch} />
  </div>
  )
  }
@@ -2149,7 +2079,10 @@ default: return (
  </div>
  )}
 
- <form id="operation-form" onSubmit={handleSubmit(onSubmit)} className="space-y-5">
+ {/* `DEC-12`: la validación nativa del navegador no debe tapar los mensajes del asistente
+     (p. ej. una temperatura de transporte fuera de 0–50 °C); zod y las compuertas de envío
+     son la única autoridad, como ya lo eran antes de este formulario. */}
+ <form id="operation-form" onSubmit={handleSubmit(onSubmit)} noValidate className="space-y-5">
  {/* `F6` · §4: leyenda única del asterisco — sólo lo llevan los campos que el servidor exige. */}
  <p className="text-xs text-slate-500">{t('operations.requiredLegend')}</p>
  {/* ── SAP Order selector (grandparent_import, bird_reception, bird_exit, egg_dispatch, egg_reception_hatchery & chick_dispatch: must be first) ── */}

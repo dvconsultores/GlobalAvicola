@@ -239,6 +239,41 @@ export function validarObligatoriosDeOperacion(
   return null
 }
 
+// ============================================================
+// `DEC-09` (ratificada el 22-12-2026) · `RP-S1-01` · `RR-36` — la recolección informa cantidades
+// ============================================================
+
+/**
+ * ¿La fila de huevo **declara** su cantidad? `0` es un dato informado; el campo vacío (que llega
+ * como `undefined` tras normalizar `NaN`) no dice nada. Espejo de `cantidad_informada_de_huevo`
+ * del servidor, que distingue la fila que omite la clave de la que declara un valor `>= 0`.
+ */
+const cantidadInformadaDeHuevo = (fila: any): boolean => {
+  const cantidad = fila?.quantity
+  if (cantidad === undefined || cantidad === null || cantidad === '') return false
+  return Number.isFinite(Number(cantidad))
+}
+
+/**
+ * `DEC-09` · `RR-36`: una recolección de huevos **sin ninguna cantidad informada** no describe
+ * una recolección y el servidor la rechaza (`MENSAJE_RECOLECCION_SIN_CANTIDAD`). Devuelve la
+ * clave i18n del mensaje, o `null` si el envío puede viajar.
+ *
+ * Límites ratificados que se respetan aquí: no se inventan ceros para los tipos sin dato, el cero
+ * explícito conserva su comportamiento (no se endurece a «al menos una cantidad > 0») y la
+ * «jornada sin producción» (`KNOWN_ZERO`) no está ratificada, de modo que no se ofrece ni se
+ * exige. Vive aparte de `validarObligatoriosDeOperacion` porque es otra decisión y no altera las
+ * reglas ya ratificadas de `F6` §4; el servidor sigue siendo la autoridad final.
+ */
+export function errorDeRecoleccionSinCantidad(datos: {
+  event_type?: string | null
+  egg_movements?: any[] | null
+} | null | undefined): string | null {
+  if (datos?.event_type !== 'egg_collection') return null
+  if ((datos?.egg_movements || []).some(cantidadInformadaDeHuevo)) return null
+  return 'operations.eggCollectionQuantityRequired'
+}
+
 /**
  * `RR-28`: ¿la inspección de granja trae algo sustantivo? Un valor numérico, una condición de cama,
  * notas, un equipo observado o una observación general. Los valores por defecto de la UI no cuentan.

@@ -2,6 +2,7 @@
 Business rules validators for operational events.
 BR-01 through BR-19 from the spec.
 """
+import math
 from datetime import date
 from typing import Optional
 
@@ -936,16 +937,91 @@ def validate_motivo_de_la_baja(event_type, cause_id=None, cull_cause_id=None) ->
 
 MENSAJE_INSPECCION_SIN_CONTENIDO = (
     "Registre al menos un dato de la inspección: un valor, una observación o una evidencia")
+MENSAJE_INSPECCION_DE_TRANSPORTE_SIN_CONTENIDO = (
+    "Registre al menos un parámetro de la inspección de transporte con un valor válido "
+    "(estado de jaulas, densidad, temperatura entre 0 y 50 °C, ventilación, higiene o duración)")
 MENSAJE_DISTRIBUCION_SIN_MOVIMIENTOS = (
     "Registre la distribución de aves por galpón o sexo (al menos un movimiento)")
 MENSAJE_DISTRIBUCION_NEGATIVA = "La cantidad distribuida no puede ser negativa"
 MENSAJE_DISTRIBUCION_EN_CERO = (
     "La distribución debe incluir al menos un ave (la suma no puede ser cero)")
+MENSAJE_RECOLECCION_SIN_CANTIDAD = (
+    "Registre la cantidad de al menos un tipo de huevo en la recolección")
+
+#: `DEC-12` (`RP-S1-04`, ratificada el 22-12-2026) — los seis parámetros de la inspección de
+#: transporte, en un solo sitio para el evento `transport_inspection` y para la inspección que
+#: viaja en la salida de aves y en el despacho de huevos.
+#:
+#: clave canónica (`inspection_details.parameter`) → (clave en `extra_data`, rango admitido o
+#: `None` si el parámetro es categórico). `estado de jaulas`, `ventilación` e `higiene` se
+#: declaran con un estado elegido o un texto; `densidad`, `temperatura` y `duración` son
+#: numéricos y solo valen dentro de su rango:
+#:
+#: * `temperature`: 0–50 °C, el rango ratificado.
+#: * `density`: finita, no negativa y con techo 1000 (aves/m² en la salida, huevos/bandeja en el
+#:   despacho). No es una regla de negocio: cualquier valor real queda muy por debajo.
+#: * `duration_min`: finita, no negativa y con techo 2880 min (48 h de viaje).
+#:
+#: Ningún tope sustituye a una decisión de dominio pendiente: solo separan un valor de un absurdo.
+INSPECCION_DE_TRANSPORTE: dict[str, tuple[str, tuple[float, float] | None]] = {
+    "cage_condition": ("transport_cage_condition", None),
+    "density": ("transport_density", (0.0, 1000.0)),
+    "temperature": ("transport_temperature", (0.0, 50.0)),
+    "ventilation": ("transport_ventilation", None),
+    "hygiene": ("transport_hygiene", None),
+    "duration_min": ("transport_duration_min", (0.0, 2880.0)),
+}
 
 
 def _con_texto(valor) -> bool:
     """Texto real: ni `None` ni solo espacios."""
     return valor is not None and str(valor).strip() != ""
+
+
+def _numero(valor) -> float | None:
+    """El número finito que declara el valor, o `None` si no es un número.
+
+    El formulario de `transport_inspection` manda los numéricos como texto en
+    `inspection_details.value` («22») y el `extra_data` de la salida y del despacho los manda
+    como número (o `null` si el campo quedó vacío). `None`, el texto vacío, `NaN`/`inf` y el
+    texto no numérico no son una medición.
+    """
+    if valor is None or isinstance(valor, bool):
+        return None
+    if isinstance(valor, (int, float)):
+        numero = float(valor)
+    elif isinstance(valor, str):
+        try:
+            numero = float(valor.strip())
+        except ValueError:
+            return None
+    else:
+        return None
+    return numero if math.isfinite(numero) else None
+
+
+def _en_rango(valor, rango: tuple[float, float]) -> bool:
+    """`DEC-12`: número finito dentro del rango admitido del parámetro."""
+    numero = _numero(valor)
+    return numero is not None and rango[0] <= numero <= rango[1]
+
+
+def _contenido_de_detalle(detalle, rangos: dict[str, tuple[float, float]] | None = None) -> bool:
+    """¿El detalle de inspección aporta contenido?
+
+    `RR-28`: sí cuando trae un valor, un valor numérico o un estado elegido; el nombre del
+    parámetro solo identifica *qué* se observó, de modo que sin valor ni estado no dice nada.
+    Con `rangos` (`DEC-12`, inspección de transporte) un parámetro numérico solo acredita
+    contenido si su medición cae dentro del rango: 90 °C no son una temperatura de transporte.
+    """
+    def _leer(clave):
+        return detalle.get(clave) if isinstance(detalle, dict) else getattr(detalle, clave, None)
+
+    valor, numero, estado = _leer("value"), _leer("value_numeric"), _leer("status")
+    rango = (rangos or {}).get(_leer("parameter"))
+    if rango is not None:
+        return _en_rango(numero if numero is not None else valor, rango)
+    return _con_texto(valor) or numero is not None or _con_texto(estado)
 
 
 def detalle_de_inspeccion_con_contenido(detalle) -> bool:
@@ -954,30 +1030,133 @@ def detalle_de_inspeccion_con_contenido(detalle) -> bool:
     Acepta un objeto con atributos o un `dict`. El nombre del parámetro solo identifica *qué* se
     observó: sin valor ni estado no dice nada, así que no cuenta.
     """
-    def _leer(clave):
-        return detalle.get(clave) if isinstance(detalle, dict) else getattr(detalle, clave, None)
+    return _contenido_de_detalle(detalle)
 
-    return _con_texto(_leer("value")) or _leer("value_numeric") is not None or _con_texto(_leer("status"))
+
+def inspeccion_de_transporte_con_contenido(inspection_details=None, extra_data=None) -> bool:
+    """`DEC-12` (`RP-S1-04`) — **el** validador de la inspección de transporte.
+
+    Decide si una inspección de transporte trae contenido válido: al menos UNO de los seis
+    parámetros con un valor válido dentro de su rango (`INSPECCION_DE_TRANSPORTE`), sea una
+    fila de `inspection_details` (evento `transport_inspection`) o una clave `transport_*` de
+    `extra_data` (salida de aves y despacho de huevos). Un formulario vacío, o con todos los
+    valores nulos o vacíos, **no** cuenta como inspección. Ningún parámetro es obligatorio por
+    sí solo: basta uno.
+    """
+    rangos = {clave: rango for clave, (_extra, rango) in INSPECCION_DE_TRANSPORTE.items() if rango}
+    if any(_contenido_de_detalle(detalle, rangos) for detalle in (inspection_details or [])):
+        return True
+    extra = extra_data if isinstance(extra_data, dict) else {}
+    for _clave, (clave_extra, rango) in INSPECCION_DE_TRANSPORTE.items():
+        valor = extra.get(clave_extra)
+        if valor is None:
+            continue
+        if rango is None:
+            if _con_texto(valor):
+                return True
+        elif _en_rango(valor, rango):
+            return True
+    return False
+
+
+def declara_inspeccion_de_transporte(inspection_details=None, extra_data=None) -> bool:
+    """¿El cuerpo trae consigo una inspección de transporte?
+
+    La salida de aves y el despacho de huevos pueden registrarse **sin** inspección (`SPEC 015
+    D3`: el transporte es opcional). Traer inspección es traer filas en `inspection_details` o
+    declarar alguna clave `transport_*` en `extra_data`, aunque su valor sea nulo: el
+    formulario que se envía vacío declara las claves con valores vacíos y por eso se distingue
+    de la operación que no inspeccionó nada.
+    """
+    if inspection_details:
+        return True
+    extra = extra_data if isinstance(extra_data, dict) else {}
+    return any(clave_extra in extra
+               for _clave, (clave_extra, _rango) in INSPECCION_DE_TRANSPORTE.items())
 
 
 def validate_contenido_de_inspeccion(event_type, inspection_details=None, observations=None,
-                                     n_evidencias: int = 0) -> None:
-    """`GA-UAT-BREEDER-CRIA-S2` · `SPEC 020 §6` — `RR-28` (`OD-S2-02`).
+                                     n_evidencias: int = 0, extra_data=None) -> None:
+    """`GA-UAT-BREEDER-CRIA-S2` · `SPEC 020 §6` — `RR-28` (`OD-S2-02`) y `DEC-12` — `RR-35`.
 
-    Una inspección de granja no se guarda completamente vacía: necesita al menos UNO de un
-    detalle con contenido, una observación con texto o una evidencia ya adjunta. El contexto
-    (granja, galpón, fecha, inspector) lo exigen `BR-08` y el alta; `lot_id` nulo sigue
+    **Inspección de granja** (`RR-28`): no se guarda completamente vacía; necesita al menos UNO
+    de un detalle con contenido, una observación con texto o una evidencia ya adjunta. El
+    contexto (granja, galpón, fecha, inspector) lo exigen `BR-08` y el alta; `lot_id` nulo sigue
     permitido. La evidencia se adjunta después del alta, de modo que en el alta solo cuentan
     detalles y observaciones; en edición y corrección se evalúa el estado candidato.
+
+    **Inspección de transporte** (`DEC-12`, ratificada el 22-12-2026): un solo validador
+    (`inspeccion_de_transporte_con_contenido`) para las tres vías que la guardan —el evento
+    `transport_inspection`, la salida de aves (`bird_exit`) y el despacho de huevos
+    (`egg_dispatch`)—. El evento `transport_inspection` **es** la inspección y siempre exige al
+    menos un parámetro con valor válido; la salida y el despacho solo se validan cuando traen
+    inspección (`declara_inspeccion_de_transporte`), porque el transporte sigue siendo opcional
+    en ellos (`SPEC 015 D3`). Ningún campo se hace obligatorio y las observaciones o evidencias
+    no sustituyen a los parámetros. Los datos antiguos no se tocan: la regla vive en las rutas
+    de escritura y lo ya guardado se sigue leyendo.
     """
     tipo = getattr(event_type, "value", event_type)
+    if tipo in (EventType.TRANSPORT_INSPECTION.value, EventType.BIRD_EXIT.value,
+                EventType.EGG_DISPATCH.value):
+        es_la_inspeccion = tipo == EventType.TRANSPORT_INSPECTION.value
+        if not es_la_inspeccion and not declara_inspeccion_de_transporte(
+                inspection_details, extra_data):
+            return
+        if inspeccion_de_transporte_con_contenido(inspection_details, extra_data):
+            return
+        raise BusinessRuleViolation(MENSAJE_INSPECCION_DE_TRANSPORTE_SIN_CONTENIDO, "RR-35")
     if tipo != EventType.FARM_INSPECTION.value:
         return
-    if any(detalle_de_inspeccion_con_contenido(d) for d in (inspection_details or [])):
+    if any(_contenido_de_detalle(d) for d in (inspection_details or [])):
         return
     if _con_texto(observations) or (n_evidencias or 0) > 0:
         return
     raise BusinessRuleViolation(MENSAJE_INSPECCION_SIN_CONTENIDO, "RR-28")
+
+
+def cantidad_informada_de_huevo(fila) -> bool:
+    """¿La fila de huevos **declara** su cantidad?
+
+    «Informada» no es «mayor que cero» ni «distinta de `None`»: en el contrato real del API
+    `EggMovementSchema.quantity` es un entero con valor por omisión `0`, de modo que la fila que
+    **omite** la clave y la que envía `0` llegan al validador con el mismo número. Se
+    distinguen por `model_fields_set` (pydantic v2): solo la fila que declara `quantity` —con
+    cualquier valor `>= 0`— informó una cantidad; la que la omite no informó nada. Las filas ya
+    persistidas (que no traen `model_fields_set`) se leen por su columna: su cantidad es la que
+    quedó guardada.
+    """
+    declarados = getattr(fila, "model_fields_set", None)
+    if declarados is not None:
+        return "quantity" in declarados and getattr(fila, "quantity", None) is not None
+    return getattr(fila, "quantity", None) is not None
+
+
+def validate_cantidades_de_recoleccion(event_type, egg_movements=None) -> None:
+    """`DEC-09` (`RP-S1-01`, ratificada el 22-12-2026) — `RR-36`: la recolección informa cantidades.
+
+    Una recolección de huevos **sin ninguna cantidad informada** (`UNKNOWN`: ningún tipo de
+    huevo declara su cantidad) se rechaza: no describe una recolección. Con al menos una
+    cantidad informada la recolección sigue válida como hasta ahora.
+
+    Límites ratificados, que esta regla respeta:
+
+    * el **cero explícito** es un dato informado: una recolección con cantidades informadas
+      —incluido `0` junto a otra positiva, o todas en `0`— conserva su comportamiento actual. El
+      estado `KNOWN_ZERO` como declaración explícita de «jornada sin producción» **no** está
+      ratificado y aquí no se implementa; tampoco se endurece a «al menos una cantidad > 0»
+      (alternativa B, no ratificada);
+    * `UNKNOWN` nunca se convierte en cero: un registro **incompleto** (algún tipo sin dato) no
+      se rellena, ni aquí ni al persistir; no se inventan filas para los tipos que no se
+      enviaron;
+    * los históricos vacíos siguen legibles: la regla vive en la ruta de alta y no reescribe
+      nada.
+    """
+    tipo = getattr(event_type, "value", event_type)
+    if tipo != EventType.EGG_COLLECTION.value:
+        return
+    if any(cantidad_informada_de_huevo(fila) for fila in (egg_movements or [])):
+        return
+    raise BusinessRuleViolation(MENSAJE_RECOLECCION_SIN_CANTIDAD, "RR-36")
 
 
 def validate_distribucion_con_aves(event_type, bird_movements=None) -> None:

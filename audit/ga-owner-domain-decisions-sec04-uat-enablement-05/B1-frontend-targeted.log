@@ -1,0 +1,30 @@
+=== B1 FRONTEND TARGETED (resumen saneado) ===
+2026-12-23T03:09:37Z
+
+--- node ---
+v24.13.0
+
+--- 1) pruebas nuevas + src/pages/operations ---
+
+ RUN  v4.1.11 /home/maria/Proyectos/GlobalAvicola/frontend
+
+
+ Test Files  36 passed (36)
+      Tests  253 passed (253)
+   Start at  22:09:40
+   Duration  90.19s (transform 3.85s, setup 8.12s, import 33.88s, tests 106.86s, environment 97.06s)
+
+
+--- 2) tsc -b ---
+tsc_rc=0
+
+--- 3) vite build ---
+
+[33m[INEFFECTIVE_DYNAMIC_IMPORT] [0msrc/stores/company.store.ts is dynamically imported by src/stores/auth.store.ts but also statically imported by src/components/layout/Header.tsx, src/pages/admin/UnitAccessPage.tsx, src/pages/dashboard/DashboardPage.tsx, src/pages/operations/ProcessStagePage.tsx, src/pages/sap/SapManagerPage.tsx, ..., dynamic import will not move module into another chunk.
+
+✓ built in 2.40s
+
+--- 4) vitest run completo ---
+ Test Files  140 passed (140)
+      Tests  899 passed (899)
+   Duration  210.63s (transform 7.42s, setup 18.63s, import 102.04s, tests 155.00s, environment 284.87s)

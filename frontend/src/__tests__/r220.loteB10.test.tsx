@@ -30,8 +30,14 @@ describe('R-220 · B10 · cosméticos R7–R12/R14/R15', () => {
 
   it('R9 · OperationFormPage: etiqueta de parámetros a ancho completo en móvil', () => {
     const s = src('pages/operations/OperationFormPage.tsx')
-    expect(s).toContain('flex flex-wrap items-center gap-3')
-    expect(s).toContain('w-full sm:w-44 shrink-0')
+    // `DEC-12` (ratificada el 22-12-2026): las únicas filas con etiqueta y campo en línea eran
+    // las de la inspección de transporte, que ahora viven en el componente único que comparten
+    // la salida de aves, el despacho de huevos y el evento. El invariante se comprueba donde
+    // está el markup; la etiqueta sigue a ancho completo en móvil.
+    const inspeccion = src('pages/operations/TransportInspectionFields.tsx')
+    expect(inspeccion).toContain('flex flex-wrap items-center gap-3')
+    expect(inspeccion).toContain('w-full sm:w-44 shrink-0')
+    expect(s).not.toContain('<input type="hidden" {...register(`inspection_details.')
   })
 
   it('R10 · Dashboard: KPIs apilan en <420px (sin corte de etiquetas)', () => {
@@ -52,13 +58,19 @@ describe('R-220 · B10 · cosméticos R7–R12/R14/R15', () => {
 
   it('R14 · todos los input number declaran inputMode decimal (61 tras la semana derivada)', () => {
     const s = src('pages/operations/OperationFormPage.tsx')
-    const nums = (s.match(/type="number"/g) ?? []).length
-    const modes = (s.match(/type="number" inputMode="decimal"/g) ?? []).length
+    // `DEC-12` (ratificada el 22-12-2026): los `<input type="number">` de la inspección de
+    // transporte se mudaron al componente único que comparten la salida de aves, el despacho de
+    // huevos y el evento; el recuento de literales repartidos entre los dos archivos baja de 61
+    // a 56 porque el bloque estaba triplicado. La regla que este guarda protege sigue intacta:
+    // ningún input number sin `inputMode="decimal"`.
+    const inspeccion = src('pages/operations/TransportInspectionFields.tsx')
+    const fuente = `${s}\n${inspeccion}`
+    const nums = (fuente.match(/type="number"/g) ?? []).length
+    const modes = (fuente.match(/type="number" inputMode="decimal"/g) ?? []).length
     // `SPEC 020 §6` · `RR-30`/`RR-34`: la «Semana» de mortalidad, descarte, pesaje y alimento dejó
     // de ser un input — se muestra derivada de solo lectura (`SemanaDerivada`) — así que el total
-    // baja de 65 a 61. La regla que este guarda protege sigue intacta: ningún input number sin
-    // `inputMode="decimal"`.
-    expect(nums).toBe(61)
+    // bajó de 65 a 61 y, con la inspección de transporte deduplicada, a 56.
+    expect(nums).toBe(56)
     expect(modes).toBe(nums)
   })
 
