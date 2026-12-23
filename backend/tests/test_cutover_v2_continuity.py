@@ -121,11 +121,13 @@ async def test_hatchery_siguiente_paso_de_incubacion(auth_headers, http_client, 
         fila_incubadora("INC-CONT-2", eggs_transferred=8900, chicks_hatched=8000, chicks_available=500),
     ])
     l1, l2 = por_ref["INC-CONT-1"], por_ref["INC-CONT-2"]
+    # `DEC-04` (`RR-37`): la carga declara la incubadora de la planta.
+    carga = {"incubator_id": ids["incubator_id"]}
     r = await _evento(http_client, auth_headers, lot_id=l1, event_type="incubation_load", event_date=recent_event_date(),
-                      hatchery_params=[{"quantity_loaded": 1000}])
+                      hatchery_params=[{**carga, "quantity_loaded": 1000}])
     assert r.status_code == 201, r.text
     r = await _evento(http_client, auth_headers, lot_id=l1, event_type="incubation_load", event_date=recent_event_date(),
-                      hatchery_params=[{"quantity_loaded": 1}])
+                      hatchery_params=[{**carga, "quantity_loaded": 1}])
     assert r.status_code == 400 and r.json().get("rule") == "BR-03", r.text
     f = await _fila(http_client, auth_headers, b, l1)
     assert f["opening"]["hatchery"]["eggs_received"] == 10000 and f["post"]["eggs_loaded"] == 1000

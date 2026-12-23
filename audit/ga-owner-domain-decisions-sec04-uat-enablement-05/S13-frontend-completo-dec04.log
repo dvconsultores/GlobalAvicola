@@ -1,0 +1,9 @@
+
+ Test Files  141 passed (141)
+      Tests  921 passed | 1 skipped (922)
+   Start at  07:40:29
+   Duration  145.04s (transform 5.63s, setup 12.03s, import 72.03s, tests 118.38s, environment 186.66s)
+
+tsc_rc=0
+
+✓ built in 1.29s

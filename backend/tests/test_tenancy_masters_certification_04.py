@@ -602,7 +602,9 @@ async def test_cert04_control_positivo_la_operacion_con_ids_propios_se_acepta(ht
     r = await http_client.post(
         "/api/v1/operations", headers=_token(esc["actor_a"]),
         json={**_cuerpo_incubadora(esc), "hatchery_params": [
+            # `DEC-04` (`RR-37`): la carga declara su incubadora; la nacedora propia sigue
+            # declarada para que el control positivo mida su tenancy.
             {"quantity_loaded": 10, "hatchery_id": esc["planta_a"],
-             "hatcher_id": esc["nac_a"]}]})
+             "incubator_id": esc["inc_a"], "hatcher_id": esc["nac_a"]}]})
     assert r.status_code == 201, ("nacedora propia", r.text[:300])
 

@@ -42,7 +42,8 @@ async def esc(test_database_url):
     from app.auth.security import hash_password
     from app.business_units.models import BusinessUnit, CompanyBusinessUnit
     from app.business_units.service import conceder_unidad
-    from app.masters.models import BirdTypeEnum, Company, Farm, FarmType, House, Lot, LotStatus
+    from app.masters.models import (BirdTypeEnum, Company, Farm, FarmType, House, Hatchery, Incubator, Lot,
+                                    LotStatus)
 
     motor = create_async_engine(test_database_url)
     async with async_sessionmaker(motor, expire_on_commit=False)() as s:
@@ -73,6 +74,15 @@ async def esc(test_database_url):
         planta = Farm(company_id=a.id, name=f"{PREFIJO}PLANTA", code=f"{PREFIJO}P-{uuid.uuid4().hex[:4]}", farm_type=FarmType.BREEDING, is_active=True)
         s.add_all([granja, planta])
         await s.flush()
+        # `DEC-04` (`RR-37`): la carga de incubación declara la incubadora de una planta de su empresa.
+        planta_inc = Hatchery(company_id=a.id, name=f"{PREFIJO}PLANTA-INC",
+                              code=f"{PREFIJO}PI-{uuid.uuid4().hex[:4]}", is_active=True)
+        s.add(planta_inc)
+        await s.flush()
+        incubadora = Incubator(hatchery_id=planta_inc.id, name=f"{PREFIJO}INCUBADORA-1",
+                               capacity=100_000, is_active=True)
+        s.add(incubadora)
+        await s.flush()
         galpones = {f: House(farm_id=f.id, name=f"{PREFIJO}G-{f.code}", capacity=100_000, is_active=True) for f in (granja, planta)}
         s.add_all(galpones.values())
         await s.flush()
@@ -88,7 +98,7 @@ async def esc(test_database_url):
         await s.flush()
         await s.commit()
         d = {"a": a.id, "operador": operador.id, "granja": granja.id, "galpon_g": galpones[granja].id, "planta": planta.id, "galpon_p": galpones[planta].id,
-             "url": test_database_url}
+             "url": test_database_url, "incubadora": incubadora.id}
         d.update({k: v.id for k, v in lotes.items()})
     yield d
     async with motor.begin() as c:
@@ -106,6 +116,9 @@ async def esc(test_database_url):
             "DELETE FROM bird_movements WHERE event_id IN (SELECT id FROM operational_events WHERE company_id IN (SELECT id FROM companies WHERE name LIKE :p))",
             "DELETE FROM operational_events WHERE company_id IN (SELECT id FROM companies WHERE name LIKE :p)",
             "DELETE FROM lots WHERE lot_code LIKE :p",
+            "DELETE FROM incubators WHERE hatchery_id IN (SELECT id FROM hatcheries WHERE name LIKE :p)",
+            "DELETE FROM hatchers WHERE hatchery_id IN (SELECT id FROM hatcheries WHERE name LIKE :p)",
+            "DELETE FROM hatcheries WHERE name LIKE :p",
             "DELETE FROM houses WHERE farm_id IN (SELECT id FROM farms WHERE name LIKE :p)",
             "DELETE FROM farms WHERE name LIKE :p",
             "DELETE FROM company_business_units WHERE company_id IN (SELECT id FROM companies WHERE name LIKE :p)",
@@ -155,7 +168,8 @@ async def _op(http_client, esc, lote, tipo, filas, n=None):
     cuerpo = {"lot_id": esc[lote], "event_type": tipo, "event_date": recent_event_date(),
               "farm_id": esc["planta" if en_planta else "granja"], "house_id": esc["galpon_p" if en_planta else "galpon_g"]}
     if tipo == "incubation_load":
-        cuerpo["hatchery_params"] = [{"quantity_loaded": n}]
+        # `DEC-04` (`RR-37`): la carga declara la incubadora de la planta del evento.
+        cuerpo["hatchery_params"] = [{"incubator_id": esc["incubadora"], "quantity_loaded": n}]
     else:
         cuerpo["egg_movements"] = [{"egg_type": t, "quantity": q} for t, q in filas]
     if tipo == "egg_dispatch":

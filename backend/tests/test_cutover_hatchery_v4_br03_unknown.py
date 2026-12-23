@@ -18,7 +18,9 @@ from sqlalchemy import select
 import app.database as database
 
 sys.path.insert(0, str(Path(__file__).parent))
-from cutover_v2_fixtures import headers_aprobador, items_por_referencia, preparar  # noqa: E402
+from cutover_v2_fixtures import (  # noqa: E402
+    INCUBADORA, PLANTA, headers_aprobador, items_por_referencia, preparar,
+)
 from tests.test_cutover_hatchery_v4_od02 import (  # noqa: E402
     _aplicar_batch, _errores, _fila, _filas, _preview, _reconciliacion, _saldos_br03,
 )
@@ -34,10 +36,20 @@ def _caso(ref: str, **cambios) -> list:
     return _fila(ref, **{**BASE, **cambios})
 
 
+async def _incubadora() -> int:
+    """`DEC-04` (`RR-37`): la carga exige la incubadora de la planta (`preparar` la asegura)."""
+    from app.masters.models import Hatchery, Incubator
+
+    async with database.async_session() as s:
+        return (await s.execute(
+            select(Incubator.id).join(Hatchery, Incubator.hatchery_id == Hatchery.id)
+            .where(Hatchery.code == PLANTA, Incubator.name == INCUBADORA))).scalar_one()
+
+
 async def _cargar(client, headers, lot_id: int, cantidad: int):
     return await client.post("/api/v1/operations", headers=headers, json={
         "lot_id": lot_id, "event_type": "incubation_load", "event_date": recent_event_date(),
-        "hatchery_params": [{"quantity_loaded": cantidad}],
+        "hatchery_params": [{"incubator_id": await _incubadora(), "quantity_loaded": cantidad}],
     })
 
 

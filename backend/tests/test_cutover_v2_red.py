@@ -357,7 +357,7 @@ def test_red_08_registry_cerrado_sin_campos_sin_destino():
 async def test_red_09_primera_operacion_post_corte_consume_el_opening(auth_headers, http_client, seeded_ids):
     """Engorde: mortalidad sobre un opening mixto; incubadora: carga de incubación sobre el huevo
     recibido; CUT-GL-02: evento con fecha ≤ corte rechazado, > corte aceptado."""
-    await preparar(seeded_ids)
+    ids = await preparar(seeded_ids)
     empresa = seeded_ids["company_id"]
     c = corte(40)
 
@@ -402,11 +402,13 @@ async def test_red_09_primera_operacion_post_corte_consume_el_opening(auth_heade
     await aprobar(http_client, auth_headers, headers_aprobador(seeded_ids), bh)
     assert (await aplicar(http_client, auth_headers, bh)).status_code == 200
     lote_inc = (await items_por_referencia(http_client, auth_headers, bh))["CUT2-INC-9"]
+    # `DEC-04` (`RR-37`): la carga declara la incubadora de la planta.
+    carga = {"incubator_id": ids["incubator_id"]}
     r = await http_client.post("/api/v1/operations", headers=auth_headers, json={
         "lot_id": lote_inc, "event_type": "incubation_load", "event_date": recent_event_date(),
-        "hatchery_params": [{"quantity_loaded": 1000}]})
+        "hatchery_params": [{**carga, "quantity_loaded": 1000}]})
     assert r.status_code == 201, r.text  # BR-03: hay 1.000 huevos recibidos sin cargar
     r = await http_client.post("/api/v1/operations", headers=auth_headers, json={
         "lot_id": lote_inc, "event_type": "incubation_load", "event_date": recent_event_date(),
-        "hatchery_params": [{"quantity_loaded": 1}]})
+        "hatchery_params": [{**carga, "quantity_loaded": 1}]})
     assert r.status_code == 400, r.text  # ya no queda huevo disponible: el opening se consumió

@@ -84,13 +84,17 @@ async def test_clasificacion_y_ovoscopia_necesitan_una_clase(client, auth_header
 
 @pytest.mark.asyncio
 async def test_transferencia_necesita_cantidad_positiva(client, auth_headers, seeded_ids):
+    ids = await preparar(seeded_ids)
     lot_id = await _lote("HS1-VAL-TRA", seeded_ids)
     await _rechazado(client, auth_headers, _cuerpo("transfer_to_hatcher", lot_id))
     for cantidad in (0, -5):
         await _rechazado(client, auth_headers, _cuerpo(
             "transfer_to_hatcher", lot_id, hatchery_params=[{"quantity_transferred": cantidad}]))
+    # `DEC-04` (`RR-37`): la transferencia declara la nacedora de la planta; `HS1-B4` ya se
+    # evaluó antes, de modo que los casos de cantidad ≤ 0 siguen midiendo la cantidad.
     await _aceptado(client, auth_headers, _cuerpo(
-        "transfer_to_hatcher", lot_id, hatchery_params=[{"quantity_transferred": 50}]))
+        "transfer_to_hatcher", lot_id,
+        hatchery_params=[{"hatcher_id": ids["hatcher_id"], "quantity_transferred": 50}]))
 
 
 @pytest.mark.asyncio

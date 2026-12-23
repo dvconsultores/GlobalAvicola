@@ -1340,6 +1340,8 @@
     "transportParamOutOfRange": "Valor fuera del rango admitido",
     "transportParamNotANumber": "El valor debe ser numérico",
     "eggCollectionQuantityRequired": "Registre la cantidad de al menos un tipo de huevo en la recolección",
+    "incubatorRequiredForLoad": "Seleccione la incubadora de la planta para registrar la carga de incubación",
+    "hatcherRequiredForTransfer": "Seleccione la nacedora de la planta para registrar la transferencia a nacedora",
     "derivedWeek": "Semana {{n}}",
     "derivedWeekPending": "Se calcula al elegir el lote y la fecha",
     "derivedPhase": "Fase: {{name}}",

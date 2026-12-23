@@ -18,7 +18,7 @@ import uuid
 
 import pytest
 import pytest_asyncio
-from sqlalchemy import delete, select
+from sqlalchemy import delete, select, text
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 import app.audit.models  # noqa: F401
@@ -77,6 +77,12 @@ async def motor(test_database_url):
             await c.execute(delete(OpeningBalance).where(OpeningBalance.lot_id.in_(ids)))
             await c.execute(delete(LotPhase).where(LotPhase.lot_id.in_(ids)))
             await c.execute(delete(Lot).where(Lot.id.in_(ids)))
+        # `DEC-04` (`RR-37`): las máquinas de planta que la carga de incubación declara.
+        await c.execute(text("DELETE FROM incubators WHERE hatchery_id IN "
+                             "(SELECT id FROM hatcheries WHERE name LIKE :p)"), {"p": f"{PREFIJO}%"})
+        await c.execute(text("DELETE FROM hatchers WHERE hatchery_id IN "
+                             "(SELECT id FROM hatcheries WHERE name LIKE :p)"), {"p": f"{PREFIJO}%"})
+        await c.execute(text("DELETE FROM hatcheries WHERE name LIKE :p"), {"p": f"{PREFIJO}%"})
     await e.dispose()
 
 
@@ -122,7 +128,27 @@ def aprobador(seeded_ids):
 
 
 @pytest_asyncio.fixture
-async def incubadora(client, auth_headers, seeded_ids, aprobador, motor):
+async def maquina_incubadora(seeded_ids, motor):
+    """`DEC-04` (`RR-37`): la incubadora activa de una planta de la empresa, para la carga."""
+    from app.masters.models import Hatchery, Incubator
+
+    async with async_sessionmaker(motor)() as s:
+        planta = Hatchery(company_id=seeded_ids["company_id"],
+                          name=f"{PREFIJO}PLANTA-{uuid.uuid4().hex[:4]}",
+                          code=f"{PREFIJO}PI-{uuid.uuid4().hex[:4]}", is_active=True)
+        s.add(planta)
+        await s.flush()
+        maquina = Incubator(hatchery_id=planta.id, name=f"{PREFIJO}INCUBADORA-1",
+                            capacity=100_000, is_active=True)
+        s.add(maquina)
+        await s.flush()
+        maquina_id = maquina.id
+        await s.commit()
+        return maquina_id
+
+
+@pytest_asyncio.fixture
+async def incubadora(client, auth_headers, seeded_ids, aprobador, motor, maquina_incubadora):
     """Un lote de incubadora con la cadena completa, toda aprobada."""
     lot_id = await _lote(client, auth_headers, seeded_ids)
 
@@ -132,7 +158,7 @@ async def incubadora(client, auth_headers, seeded_ids, aprobador, motor):
                                  {"quantity": RECIBIDOS_INFERTILES, "egg_type": "infertile"}])
     await _evento(client, auth_headers, seeded_ids, lot_id, "incubation_load",
                   aprobar_con=aprobador,
-                  hatchery_params=[{"quantity_loaded": CARGADOS}])
+                  hatchery_params=[{"incubator_id": maquina_incubadora, "quantity_loaded": CARGADOS}])
     await _evento(client, auth_headers, seeded_ids, lot_id, "birth_registration",
                   aprobar_con=aprobador,
                   bird_movements=[{"sex": "mixed", "quantity": NACIDOS}],

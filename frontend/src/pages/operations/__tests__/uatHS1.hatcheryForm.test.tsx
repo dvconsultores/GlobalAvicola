@@ -23,6 +23,8 @@ import { ToastProvider } from '../../../components/Toast'
 
 const LOTE_HAT = { id: 30, lot_code: 'L-HAT-HS1', bird_type: 'hatchery', farm_id: 1, house_id: 80, status: 'active' }
 const PLANTA = { id: 1, name: 'Planta Incubadora', code: 'PI', farm_id: 1 }
+// `DEC-04` (`RR-37`): la carga de incubación exige la incubadora de la planta.
+const INCUBADORA = { id: 1, name: 'Incubadora Uno', code: 'INC-1', hatchery_id: 1 }
 
 if (!window.matchMedia) {
   // @ts-expect-error polyfill de prueba
@@ -41,6 +43,7 @@ beforeEach(() => {
     if (url.startsWith('/masters/farms')) return Promise.resolve({ data: [PLANTA] })
     if (url.startsWith('/masters/houses')) return Promise.resolve({ data: [{ id: 80, name: 'G80', farm_id: 1 }] })
     if (url.startsWith('/masters/hatcheries')) return Promise.resolve({ data: [PLANTA] })
+    if (url.startsWith('/masters/incubators')) return Promise.resolve({ data: [INCUBADORA] })
     if (url.startsWith('/sap/references')) return Promise.resolve({ data: { references: [] } })
     return Promise.resolve({ data: [] })
   })
@@ -58,10 +61,18 @@ const cambio = (nombre: string, valor: string) => {
   fireEvent.change(el!, { target: { value: valor } })
 }
 
-const abrir = async (evento: RegExp, conLote = true) => {
+const abrir = async (evento: RegExp, conLote = true, conMaquina = false) => {
   montar()
   fireEvent.click(await screen.findByRole('button', { name: /Incubadora/ }))
   fireEvent.click(await screen.findByRole('button', { name: evento }))
+  // `DEC-04` (`RR-37`): la carga de incubación exige la incubadora de la planta; elegir la
+  // planta limpia el lote (`HAT-S2-05`), así que la planta se elige ANTES del lote.
+  if (conMaquina) {
+    fireEvent.click((await screen.findAllByRole('button', { name: /Seleccionar incubadora/ }))[0])
+    fireEvent.click((await screen.findAllByRole('button', { name: /Planta Incubadora/ }))[0])
+    fireEvent.click(await screen.findByRole('button', { name: /Seleccionar incubadora/ }))
+    fireEvent.click(await screen.findByRole('button', { name: /Incubadora Uno/ }))
+  }
   if (!conLote) return
   fireEvent.click((await screen.findAllByRole('button', { name: /Seleccionar lote/ }))[0])
   fireEvent.click((await screen.findAllByRole('button', { name: /L-HAT-HS1/ }))[0])
@@ -83,7 +94,7 @@ const sinEnvio = async (clave: string) => {
 
 describe('GA-UAT-HATCHERY-S1 · formulario de incubadora', () => {
   it('A3 · la carga de incubación guarda la granja del lote y una clave de envío', async () => {
-    await abrir(/incubation_load/)
+    await abrir(/incubation_load/, true, true)
     cambio('hatchery_params.0.quantity_loaded', '500')
     const payload = await enviar()
     expect(payload.farm_id).toBe(1)
@@ -93,7 +104,7 @@ describe('GA-UAT-HATCHERY-S1 · formulario de incubadora', () => {
   })
 
   it('B7 · tras guardar, el botón no vuelve a enviar', async () => {
-    await abrir(/incubation_load/)
+    await abrir(/incubation_load/, true, true)
     cambio('hatchery_params.0.quantity_loaded', '500')
     await enviar()
     const submit = document.querySelector('button[type="submit"]') as HTMLButtonElement
@@ -147,6 +158,7 @@ describe('GA-UAT-HATCHERY-S1 · cierre 02 · nada se arrastra de otra operación
       if (url.startsWith('/lots')) return Promise.resolve({ data: [SIN_GRANJA, REPRO] })
       if (url.startsWith('/masters/farms')) return Promise.resolve({ data: [GRANJA_X] })
       if (url.startsWith('/masters/hatcheries')) return Promise.resolve({ data: [PLANTA] })
+      if (url.startsWith('/masters/incubators')) return Promise.resolve({ data: [INCUBADORA] })
       if (url.startsWith('/sap/references')) return Promise.resolve({ data: { references: [] } })
       return Promise.resolve({ data: [] })
     })
@@ -162,6 +174,12 @@ describe('GA-UAT-HATCHERY-S1 · cierre 02 · nada se arrastra de otra operación
   const cargaDeIncubacion = async () => {
     await pulsar(/^Incubadora/)
     await pulsar(/incubation_load/)
+    // `DEC-04` (`RR-37`): la carga exige la incubadora de la planta; elegir la planta limpia el
+    // lote (`HAT-S2-05`), así que la planta y la máquina se eligen antes del lote.
+    await pulsar(/Seleccionar incubadora/)
+    await pulsar(/Planta Incubadora/)
+    await pulsar(/Seleccionar incubadora/)
+    await pulsar(/Incubadora Uno/)
   }
   const elegirLote = async (codigo: RegExp) => {
     await pulsar(/Seleccionar lote/)
@@ -198,9 +216,8 @@ describe('GA-UAT-HATCHERY-S1 · cierre 02 · nada se arrastra de otra operación
 
   it('la incubadora elegida en otra operación no viaja en una de granja', async () => {
     montar()
+    // La planta y la incubadora de la carga ya se eligen dentro de `cargaDeIncubacion`.
     await cargaDeIncubacion()
-    await pulsar(/Seleccionar incubadora/)
-    await pulsar(/Planta Incubadora/)
     await volverAlProceso()
     await aguaEnReproductoras()
     await elegirLote(/L-REPRO/)

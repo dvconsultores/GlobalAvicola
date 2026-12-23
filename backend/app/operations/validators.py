@@ -1512,13 +1512,49 @@ async def validate_farm_house(event_type: str, farm_id: int | None, house_id: in
             raise BusinessRuleViolation(f"El evento '{event_type}' requiere un galpón asignado", "BR-08")
 
 
+#: `DEC-04` (`RR-37`, ratificada por la propietaria el 23-12-2026): la máquina de la planta en
+#: la carga de incubación y en la transferencia a nacedora. Los mensajes se leen en el
+#: formulario, junto al dato; el identificador de la regla viaja solo en `BusinessRuleViolation`.
+MENSAJE_INCUBADORA_OBLIGATORIA_EN_CARGA = (
+    "Seleccione la incubadora de la planta para registrar la carga de incubación")
+MENSAJE_NACEDORA_OBLIGATORIA_EN_TRANSFERENCIA = (
+    "Seleccione la nacedora de la planta para registrar la transferencia a nacedora")
+
+
+def _campo_de_la_fila(fila, campo: str):
+    """Lee un campo de una fila de `hatchery_params`, sea modelo pydantic o `dict`."""
+    if isinstance(fila, dict):
+        return fila.get(campo)
+    return getattr(fila, campo, None)
+
+
+def exigir_maquina_en_las_filas(filas, campo_maquina: str, campo_cantidad: str,
+                                mensaje: str) -> None:
+    """`DEC-04` · `RR-37`: la operación declara su máquina y ninguna fila con cantidad la omite.
+
+    Cuenta como cumplido si **al menos una** fila declara la máquina del tipo correcto —la
+    incubadora en la carga, la nacedora en la transferencia; no son intercambiables— y **toda**
+    fila con cantidad mayor que cero la declara. Una fila en cero no exime de la máquina.
+    """
+    fichas = list(filas or [])
+    declara = any(_campo_de_la_fila(f, campo_maquina) is not None for f in fichas)
+    sin_maquina_con_cantidad = any(
+        (_campo_de_la_fila(f, campo_cantidad) or 0) > 0
+        and _campo_de_la_fila(f, campo_maquina) is None
+        for f in fichas)
+    if not declara or sin_maquina_con_cantidad:
+        raise BusinessRuleViolation(mensaje, "RR-37")
+
+
 #: `GA-UAT-HATCHERY-S1` · `SPEC 021` B1..B4: una operación de incubadora no se guarda vacía.
 def validate_minimos_de_incubadora(event_type, egg_movements=None, hatchery_params=None,
                                    inspection_details=None, observations=None,
                                    n_evidencias: int = 0) -> None:
     """El dato sin el cual la operación no dice nada, por tipo de evento.
 
-    No exige planta, máquina, origen ni orden: son decisiones pendientes del propietario.
+    No exige planta, origen ni orden —decisiones pendientes del propietario—, pero sí la
+    máquina de la operación en la carga y en la transferencia (`DEC-04`, `RR-37`): incubadora
+    y nacedora, cada una en su evento.
     """
     tipo = getattr(event_type, "value", event_type)
     huevos = [(getattr(m, "egg_type", None), getattr(m, "quantity", None) or 0)
@@ -1543,6 +1579,13 @@ def validate_minimos_de_incubadora(event_type, egg_movements=None, hatchery_para
         if sum(getattr(p, "quantity_transferred", None) or 0 for p in params) <= 0:
             raise BusinessRuleViolation(
                 "Indique la cantidad de huevos transferidos (mayor que cero)", "HS1-B4")
+        # `DEC-04` · `RR-37`: con la cantidad ya informada, la transferencia dice a qué nacedora.
+        exigir_maquina_en_las_filas(params, "hatcher_id", "quantity_transferred",
+                                    MENSAJE_NACEDORA_OBLIGATORIA_EN_TRANSFERENCIA)
+    elif tipo == EventType.INCUBATION_LOAD.value:
+        # `DEC-04` · `RR-37`: la carga dice en qué incubadora; un `hatcher_id` no la sustituye.
+        exigir_maquina_en_las_filas(params, "incubator_id", "quantity_loaded",
+                                    MENSAJE_INCUBADORA_OBLIGATORIA_EN_CARGA)
 
 
 async def validate_equipos_de_incubacion(db: AsyncSession, hatchery_params=None) -> None:

@@ -547,20 +547,22 @@ async def test_ac_v4_12_migracion_defaults_unknown_y_eggs_discarded_conservado(a
 @pytest.mark.asyncio
 async def test_br03_operativo_incubation_load_sobre_apertura_v4(auth_headers, http_client, seeded_ids):
     """BR-03 resta los no incubables conocidos del saldo recibidos→cargados (700 = 10000−9000−300)."""
-    await preparar(seeded_ids)
+    ids = await preparar(seeded_ids)
     batch_id = await _aplicar_batch(http_client, auth_headers, headers_aprobador(seeded_ids), [
         fila_incubadora("ACV4-BR03-1", eggs_non_incubable_oversized=300, eggs_non_incubable_dirty=0,
                         eggs_non_incubable_broken=0),
     ], 88)
     lote = (await items_por_referencia(http_client, auth_headers, batch_id))["ACV4-BR03-1"]
 
+    # `DEC-04` (`RR-37`): la carga declara la incubadora de la planta.
+    carga = {"incubator_id": ids["incubator_id"]}
     r = await http_client.post("/api/v1/operations", headers=auth_headers, json={
         "lot_id": lote, "event_type": "incubation_load", "event_date": recent_event_date(),
-        "hatchery_params": [{"quantity_loaded": 700}]})
+        "hatchery_params": [{**carga, "quantity_loaded": 700}]})
     assert r.status_code == 201, r.text  # saldo exacto: 700 huevos por cargar
     r = await http_client.post("/api/v1/operations", headers=auth_headers, json={
         "lot_id": lote, "event_type": "incubation_load", "event_date": recent_event_date(),
-        "hatchery_params": [{"quantity_loaded": 701}]})
+        "hatchery_params": [{**carga, "quantity_loaded": 701}]})
     assert r.status_code == 400, r.text
     assert r.json().get("rule") == "BR-03", r.text
 

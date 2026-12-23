@@ -274,6 +274,44 @@ export function errorDeRecoleccionSinCantidad(datos: {
   return 'operations.eggCollectionQuantityRequired'
 }
 
+// ============================================================
+// `DEC-04` (ratificada el 23-12-2026) · `RR-37` — la máquina de la planta en la carga y
+// en la transferencia a nacedora
+// ============================================================
+
+/**
+ * `DEC-04` · `RR-37`: sólo para registros NUEVOS, la «Carga de incubación» exige incubadora y la
+ * «Transferencia a nacedora» exige nacedora — incubadora y nacedora **no** son intercambiables.
+ * Espejo de `exigir_maquina_en_las_filas` del servidor: cuenta como cumplido que **al menos una**
+ * fila de `hatchery_params` declare la máquina del tipo correcto y que **toda** fila con cantidad
+ * mayor que cero la declare (una fila en cero no exime de la máquina).
+ *
+ * Devuelve la clave i18n del mensaje ratificado, o `null` si el envío puede viajar. Ningún otro
+ * evento pasa por esta regla: el despacho de huevos conserva su «Incubadora destino» opcional y
+ * la inspección de incubadora no exige máquina (`B1..B4` no cambian). Vive aparte de
+ * `validarObligatoriosDeOperacion` para no alterar las reglas ya ratificadas de `F6` §4 y para
+ * que la compuerta de cantidad (`HS1-B1`/`HS1-B4`) se evalúe antes; el servidor sigue siendo la
+ * autoridad final.
+ */
+export function errorDeMaquinaObligatoria(datos: {
+  event_type?: string | null
+  hatchery_params?: any[] | null
+} | null | undefined): string | null {
+  const tipo = datos?.event_type
+  if (tipo !== 'incubation_load' && tipo !== 'transfer_to_hatcher') return null
+  const campoMaquina = tipo === 'incubation_load' ? 'incubator_id' : 'hatcher_id'
+  const campoCantidad = tipo === 'incubation_load' ? 'quantity_loaded' : 'quantity_transferred'
+  const filas = datos?.hatchery_params || []
+  const declara = filas.some((fila: any) => idDeclarado(fila?.[campoMaquina]))
+  const sinMaquinaConCantidad = filas.some(
+    (fila: any) => numeroDeclarado(fila?.[campoCantidad]) > 0 && !idDeclarado(fila?.[campoMaquina]),
+  )
+  if (declara && !sinMaquinaConCantidad) return null
+  return tipo === 'incubation_load'
+    ? 'operations.incubatorRequiredForLoad'
+    : 'operations.hatcherRequiredForTransfer'
+}
+
 /**
  * `RR-28`: ¿la inspección de granja trae algo sustantivo? Un valor numérico, una condición de cama,
  * notas, un equipo observado o una observación general. Los valores por defecto de la UI no cuentan.

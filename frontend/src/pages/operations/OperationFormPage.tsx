@@ -7,7 +7,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom'
 import { ChevronLeft, Plus, Trash2 } from 'lucide-react'
 import api from '../../services/api'
 import { useToast, getErrorMessage } from '../../components/Toast'
-import { serializarAlmacenamientoDeHuevos, serializarMovimientosDeAves, serializarMovimientosDeAlimento, serializarParamsDeIncubadora, identificadorDeOrdenSap, resolverUbicacionDelEvento, resolverStageDelAsistente, limpiarVacios, anclarCampoEnPrimeraFila, validarReglasDeNacimiento, validarObligatoriosDeOperacion, errorDeRecoleccionSinCantidad } from './operationPayload'
+import { serializarAlmacenamientoDeHuevos, serializarMovimientosDeAves, serializarMovimientosDeAlimento, serializarParamsDeIncubadora, identificadorDeOrdenSap, resolverUbicacionDelEvento, resolverStageDelAsistente, limpiarVacios, anclarCampoEnPrimeraFila, validarReglasDeNacimiento, validarObligatoriosDeOperacion, errorDeRecoleccionSinCantidad, errorDeMaquinaObligatoria } from './operationPayload'
 import { hoyISO } from '../../utils/dates'
 import { maquinasDeLaPlanta, maquinaCompatible } from './hatcheryMachines'
 import TransportInspectionFields from './TransportInspectionFields'
@@ -568,6 +568,18 @@ export default function OperationFormPage() {
         const faltaDeCantidad = errorDeRecoleccionSinCantidad(data as any)
         if (faltaDeCantidad) {
           setUbicacionError(faltaDeCantidad)
+          setSubmitting(false)
+          return
+        }
+        // `DEC-04` (ratificada el 23-12-2026) · `RR-37`: para registros NUEVOS, la carga de
+        // incubación exige incubadora y la transferencia a nacedora exige nacedora (la máquina
+        // de la planta; incubadora y nacedora no son intercambiables). Va DESPUÉS de las
+        // compuertas de cantidad (`HS1-B1`/`HS1-B4`): sin cantidad el mensaje sigue siendo el de
+        // cantidad. Ningún otro evento cambia (el despacho de huevos conserva su «Incubadora
+        // destino» opcional) y la edición de eventos existentes no pasa por aquí.
+        const faltaDeMaquina = errorDeMaquinaObligatoria(data as any)
+        if (faltaDeMaquina) {
+          setUbicacionError(faltaDeMaquina)
           setSubmitting(false)
           return
         }
@@ -1626,7 +1638,8 @@ export default function OperationFormPage() {
  <div className="space-y-4">
  <div className="flex flex-col gap-3 lg:grid lg:grid-cols-2">
  <div>
- <label className={lc}>{t('operations.incubator', 'Incubadora')}</label>
+ {/* `DEC-04` (`RR-37`): la carga de incubación exige la incubadora de la planta. */}
+ <label className={lc}>{t('operations.incubator', 'Incubadora')}{/*REQ*/}<span aria-hidden="true" className="text-red-500"> *</span></label>
  <SearchSelect
  value={watch('hatchery_params.0.incubator_id' as any) ?? ''}
  onChange={(v) => setValue('hatchery_params.0.incubator_id' as any, v ? Number(v) : undefined)}
@@ -1694,7 +1707,8 @@ export default function OperationFormPage() {
  <div className="space-y-4">
  <div className="flex flex-col gap-3 lg:grid lg:grid-cols-2">
  <div>
- <label className={lc}>{t('operations.hatcher', 'Nacedora')}</label>
+ {/* `DEC-04` (`RR-37`): la transferencia a nacedora exige la nacedora de la planta. */}
+ <label className={lc}>{t('operations.hatcher', 'Nacedora')}{/*REQ*/}<span aria-hidden="true" className="text-red-500"> *</span></label>
  <SearchSelect
  value={watch('hatchery_params.0.hatcher_id' as any) ?? ''}
  onChange={(v) => setValue('hatchery_params.0.hatcher_id' as any, v ? Number(v) : undefined)}

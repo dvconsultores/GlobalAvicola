@@ -1340,6 +1340,8 @@
     "transportParamOutOfRange": "Value out of the accepted range",
     "transportParamNotANumber": "The value must be a number",
     "eggCollectionQuantityRequired": "Register the quantity of at least one egg type in the collection",
+    "incubatorRequiredForLoad": "Select the incubator of the plant to register the incubation load",
+    "hatcherRequiredForTransfer": "Select the hatcher of the plant to register the transfer to hatcher",
     "derivedWeek": "Week {{n}}",
     "derivedWeekPending": "Calculated once the lot and the date are chosen",
     "derivedPhase": "Phase: {{name}}",

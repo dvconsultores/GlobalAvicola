@@ -1,0 +1,76 @@
+=== B2 · DEC-04 (RR-37) FRONTEND TARGETED (resumen saneado) ===
+DEC-04 ratificada por la propietaria el 23-12-2026 · `RR-37` (ya implementada en backend, sin commit)
+Ámbito: sólo `frontend/` (nada del backend ejecutado ni tocado)
+
+--- node ---
+v24.13.0
+
+--- 0) RED (antes de implementar) · b2.dec04.machineRequired.test.tsx ---
+ Test Files  1 failed (1)
+      Tests  11 failed | 7 passed (18)
+Fallos esperados: función pura `errorDeMaquinaObligatoria` inexistente (DEC04-01..05),
+claves i18n inexistentes (DEC04-06), compuerta de envío ausente (DEC04-07/10/11),
+marca de obligatorio ausente (DEC04-16/17).
+
+--- 1) GREEN · suite nueva ---
+ Test Files  1 passed (1)
+      Tests  18 passed (18)
+
+--- 2) vitest run src/pages/operations (tras GREEN) ---
+Primera pasada con la compuerta activada: 5 pruebas existentes fallaban por montaje
+(enviaban `incubation_load` sin incubadora). Ajustadas mínimamente (añadir el paso de
+elegir planta + incubadora; ninguna aserción debilitada):
+  · uatHS1.hatcheryForm.test.tsx · "A3 · la carga de incubación guarda la granja del lote y una clave de envío"
+  · uatHS1.hatcheryForm.test.tsx · "B7 · tras guardar, el botón no vuelve a enviar"
+  · uatHS1.hatcheryForm.test.tsx · "la granja elegida en otra operación no viaja en una de incubación"
+  · uatHS1.hatcheryForm.test.tsx · "el reintento idéntico repite la clave; si cambian los datos, la clave es otra"
+  · r194.hatcheryChain.test.tsx · "AC-R194-03 · carga de incubadora envía petición"
+
+Resultado final:
+ Test Files  37 passed (37)
+      Tests  276 passed (276)
+
+--- 3) vitest run (completo) ---
+ Test Files  141 passed (141)
+      Tests  921 passed | 1 skipped (922)
+   Duration  200.98s
+
+--- 4) tsc -b ---
+tsc_rc=0
+
+--- 5) vite build ---
+✓ built in 1.57s (sólo avisos preexistentes INEFFECTIVE_DYNAMIC_IMPORT)
+
+--- 6) diff resumido ---
+frontend/src/pages/operations/operationPayload.ts
+  + export function errorDeMaquinaObligatoria(datos): string | null
+    (sólo `incubation_load`/`transfer_to_hatcher`; al menos una fila declara la máquina del
+     tipo correcto y toda fila con cantidad > 0 la declara; incubadora ≠ nacedora;
+     demás eventos ⇒ null, incluidos egg_dispatch y hatchery_inspection)
+frontend/src/pages/operations/OperationFormPage.tsx
+  + import de `errorDeMaquinaObligatoria`
+  + compuerta en onSubmit, DESPUÉS de las compuertas de cantidad (`HS1-B1`/`HS1-B4`) y de
+    DEC-12/DEC-09 → `setUbicacionError(clave)` + `setSubmitting(false)` + return (sin POST)
+  + marca de obligatorio con la convención existente `{/*REQ*/}<span aria-hidden="true"
+    className="text-red-500"> *</span>` en «Incubadora» (carga) y «Nacedora» (transferencia)
+frontend/public/locales/es/translation.json · en/translation.json
+  + operations.incubatorRequiredForLoad
+    ES: "Seleccione la incubadora de la planta para registrar la carga de incubación"
+    EN: "Select the incubator of the plant to register the incubation load"
+  + operations.hatcherRequiredForTransfer
+    ES: "Seleccione la nacedora de la planta para registrar la transferencia a nacedora"
+    EN: "Select the hatcher of the plant to register the transfer to hatcher"
+frontend/src/pages/operations/__tests__/b2.dec04.machineRequired.test.tsx (nuevo, 18 pruebas)
+frontend/src/pages/operations/__tests__/uatHS1.hatcheryForm.test.tsx (montaje: máquina de planta)
+frontend/src/pages/operations/__tests__/r194.hatcheryChain.test.tsx (montaje: máquina de planta)
+
+--- 7) specs E2E que crean carga/transferencia SIN máquina (NO ejecutadas, sólo reporte) ---
+Ninguna spec pulsa el asistente para carga/transferencia sin máquina:
+  · e2e/proceso-p20-uat-breeder-production-hatchery-s2.spec.ts (HAT-E2E-05) abre
+    `/operations/new?...&type=incubation_load` en la UI y usa
+    `//label[normalize-space(.)="Incubadora"]` para localizar el selector de máquina.
+    RIESGO: la etiqueta ahora lleva el asterisco («Incubadora *»), el XPath exacto podría
+    no encontrar el control. NO ejecutada (fuera de alcance).
+  · Resto de specs (spec021, p05, p15, spec018/018d/018e) crean carga/transferencia por API
+    (`POST /operations`), no por la UI; DEC-04 no aplica al cliente y además varias ya
+    reflejan máquina o esperan 400 por BR-03.

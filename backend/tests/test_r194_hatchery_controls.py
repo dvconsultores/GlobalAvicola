@@ -46,7 +46,7 @@ async def esc(test_database_url):
     from app.business_units.models import BusinessUnit, CompanyBusinessUnit
     from app.business_units.service import conceder_unidad
     from app.masters.models import (BirdTypeEnum, Company, Farm, FarmType, House,
-                                    Lot, LotStatus)
+                                    Hatchery, Incubator, Lot, LotStatus)
 
     motor = create_async_engine(test_database_url)
     datos: dict = {}
@@ -92,6 +92,15 @@ async def esc(test_database_url):
                        farm_type=FarmType.BREEDING, is_active=True)
         s.add_all([planta, destino])
         await s.flush()
+        # `DEC-04` (`RR-37`): la carga de incubación declara la incubadora de una planta de su empresa.
+        planta_inc = Hatchery(company_id=a.id, name=f"{PREFIJO}PLANTA-INC",
+                              code=f"{PREFIJO}PI-{uuid.uuid4().hex[:4]}", is_active=True)
+        s.add(planta_inc)
+        await s.flush()
+        incubadora = Incubator(hatchery_id=planta_inc.id,
+                               name=f"{PREFIJO}INCUBADORA-1", capacity=100_000, is_active=True)
+        s.add(incubadora)
+        await s.flush()
         galpon_p = House(farm_id=planta.id, name=f"{PREFIJO}GP", capacity=100_000, is_active=True)
         galpon_d = House(farm_id=destino.id, name=f"{PREFIJO}GD", capacity=100_000, is_active=True)
         s.add_all([galpon_p, galpon_d])
@@ -112,7 +121,7 @@ async def esc(test_database_url):
         datos = {"a": a.id, "operador": operador.id, "planta": planta.id,
                  "galpon_p": galpon_p.id, "destino": destino.id,
                  "galpon_d": galpon_d.id, "lh": lh.id, "lh2": lh2.id, "ld": ld.id,
-                 "url": test_database_url}
+                 "incubadora": incubadora.id, "url": test_database_url}
     yield datos
 
     async with motor.begin() as c:
@@ -148,6 +157,11 @@ async def esc(test_database_url):
             "DELETE FROM operational_events WHERE company_id IN "
             "(SELECT id FROM companies WHERE name LIKE :p)",
             "DELETE FROM lots WHERE lot_code LIKE :p",
+            "DELETE FROM incubators WHERE hatchery_id IN "
+            "(SELECT id FROM hatcheries WHERE name LIKE :p)",
+            "DELETE FROM hatchers WHERE hatchery_id IN "
+            "(SELECT id FROM hatcheries WHERE name LIKE :p)",
+            "DELETE FROM hatcheries WHERE name LIKE :p",
             "DELETE FROM houses WHERE farm_id IN "
             "(SELECT id FROM farms WHERE name LIKE :p)",
             "DELETE FROM farms WHERE name LIKE :p",
@@ -172,7 +186,9 @@ def _cuerpo(esc, lote: str, tipo: str, n: int, **extra) -> dict:
                                           "arrival_date": recent_event_date()}]
         cuerpo["egg_movements"] = [{"egg_type": "fertile", "quantity": n}]
     elif tipo == "incubation_load":
-        cuerpo["hatchery_params"] = [{"quantity_loaded": n}]
+        # `DEC-04` (`RR-37`): la carga declara la incubadora de la planta del evento.
+        cuerpo["hatchery_params"] = [{"incubator_id": esc["incubadora"],
+                                      "quantity_loaded": n}]
     elif tipo == "birth_registration":
         cuerpo["bird_movements"] = [{"sex": "mixed", "quantity": n}]
         cuerpo["chicks_healthy"] = n

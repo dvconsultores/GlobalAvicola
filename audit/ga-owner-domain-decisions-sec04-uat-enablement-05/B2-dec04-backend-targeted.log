@@ -1,0 +1,113 @@
+B2 · DEC-04 / RR-37 — enablement de las suites EXISTENTES de backend (solo datos de prueba)
+=========================================================================================
+Rama: develop (sin commit, sin push, sin git add). Código de producto (backend/app) NO tocado.
+Suite de la regla NO modificada: backend/tests/test_b1_dec04_machine_required.py
+Comando por archivo (uno cada vez): bash backend/scripts/run_tests.sh tests/<archivo>
+(la salida completa de cada corrida no se versiona; el DSN y los secretos son efímeros y no
+se registran aquí)
+
+Regla aplicada a los DATOS DE PRUEBA: la carga de incubación (`incubation_load`) declara una
+incubadora activa de la planta/empresa del evento; la transferencia a nacedora
+(`transfer_to_hatcher`) declara una nacedora activa. Verificado leyendo los 14 archivos.
+
+Recuento por archivo
+---------------------------------------------------------------------------------------
+1) tests/test_cutover_hatchery_v4_br03_unknown.py
+   ANTES  (RED)   : 8 failed / 3 passed — 8 fallos por RR-37
+                    (u01, u02, u03, u05/u06 [4 params], u07) con
+                    "Seleccione la incubadora de la planta para registrar la carga de incubación"
+   CAMBIO         : helper `_incubadora()` que resuelve la incubadora CUT2 de la planta CUT2-INC
+                    (la crea `preparar`); `_cargar` envía `incubator_id` junto a `quantity_loaded`.
+   DESPUES (GREEN): 11 passed
+
+2) tests/test_cutover_hatchery_v4.py
+   ANTES  (RED)   : 1 failed / 40 passed — test_br03_operativo_incubation_load_sobre_apertura_v4
+                    (400 RR-37 donde esperaba 201)
+   CAMBIO         : `ids = await preparar(...)` y `hatchery_params` de las dos cargas con
+                    `incubator_id: ids["incubator_id"]`.
+   DESPUES (GREEN): 41 passed
+
+3) tests/test_cutover_v2_continuity.py
+   ANTES  (RED)   : 1 failed / 5 passed — test_hatchery_siguiente_paso_de_incubacion
+   CAMBIO         : las dos cargas de incubación declaran `incubator_id` de `preparar`.
+   DESPUES (GREEN): 6 passed
+
+4) tests/test_cutover_v2_red.py
+   ANTES  (RED)   : 1 failed / 8 passed — test_red_09_primera_operacion_post_corte_consume_el_opening
+   CAMBIO         : `ids = await preparar(...)`; las dos cargas declaran `incubator_id`.
+   DESPUES (GREEN): 9 passed
+
+5) tests/test_edit_cancel_balance.py
+   ANTES  (RED)   : 3 failed / 13 passed — r173_02, r173_04, r173_05 (alta de carga en `_alta`)
+   CAMBIO         : la fixture `esc` siembra `Hatchery` + `Incubator` activas (prefijo MUTA-),
+                    expone `esc["incubadora_a"]`, `_cuerpo` la declara en `incubation_load` y la
+                    limpieza borra incubators/hatchers/hatcheries del prefijo.
+   DESPUES (GREEN): 16 passed
+
+6) tests/test_egg_incubation_concurrency.py
+   ANTES  (RED)   : 3 failed / 4 passed — r161_01_02_03_15, r161_04, r161_06 (carrera de cargas)
+   CAMBIO         : la fixture `esc` siembra `Hatchery` + `Incubator` activas (prefijo HUEVO-),
+                    expone `esc["incubadora_a"]`, `_cuerpo` la declara y la limpieza las borra.
+   DESPUES (GREEN): 7 passed
+
+7) tests/test_egg_type_availability.py
+   ANTES  (RED)   : 1 failed / 8 passed — test_r172_06 (esperaba BR-03, recibía RR-37)
+   CAMBIO         : la fixture `esc` siembra `Hatchery` + `Incubator` activas, expone
+                    `esc["incubadora"]`, `_op` la declara en `incubation_load`; limpieza añadida.
+   DESPUES (GREEN): 9 passed
+
+8) tests/test_full_workflow_audit.py
+   ANTES  (GREEN) : 23 passed — no crea cargas ni transferencias (solo consulta el catálogo de
+                    tipos de evento). Sin cambios.
+
+9) tests/test_kpi_hatchery.py
+   ANTES  (RED)   : 6 errors / 1 passed — la fixture `incubadora` fallaba en el alta de la carga
+                    con 400 RR-37 (setup de los seis casos de KPI)
+   CAMBIO         : nueva fixture `maquina_incubadora` (Hatchery + Incubator activas del prefijo
+                    KH-TEST-), usada como `incubator_id` en la carga de la cadena; limpieza de
+                    incubators/hatchers/hatcheries del prefijo.
+   DESPUES (GREEN): 7 passed
+
+10) tests/test_master_reference_tenancy.py
+   ANTES  (GREEN) : 26 passed — sus dos cargas ya declaraban planta y/o incubadora propia
+                    (`AC-R179-08/09` y el control positivo). Sin cambios.
+
+11) tests/test_r194_hatchery_controls.py
+   ANTES  (RED)   : 2 failed / 3 passed — r194_01 y r194_03 (esperaban BR-03, recibían RR-37)
+   CAMBIO         : la fixture `esc` siembra `Hatchery` + `Incubator` activas, expone
+                    `esc["incubadora"]`, `_cuerpo` la declara en `incubation_load`; limpieza añadida.
+   DESPUES (GREEN): 5 passed
+
+12) tests/test_tenancy_masters_certification_04.py
+   ANTES  (RED)   : 1 failed / 29 passed — test_cert04_control_positivo_la_operacion_con_ids_propios_se_acepta,
+                    fila "nacedora propia" (400 RR-37 donde esperaba 201)
+   CAMBIO         : esa fila de la carga declara además `incubator_id: esc["inc_a"]` (conserva
+                    `hatchery_id` y `hatcher_id` propios, que es lo que el control mide).
+   DESPUES (GREEN): 30 passed
+
+13) tests/test_uat_hatchery_s1_identity.py
+   ANTES  (GREEN) : 12 passed — sus eventos sembrados van por fuera del servicio (no hay alta de
+                    carga/transferencia por API). Sin cambios.
+
+14) tests/test_uat_hatchery_s1_validations.py
+   ANTES  (RED)   : 1 failed / 8 passed — test_transferencia_necesita_cantidad_positiva
+                    ("Seleccione la nacedora de la planta para registrar la transferencia a nacedora")
+   CAMBIO         : el caso aceptado declara `hatcher_id: ids["hatcher_id"]` de `preparar`; los
+                    casos de cantidad 0 y −5 quedan intactos (siguen siendo rechazados; `HS1-B4`
+                    se evalúa antes que RR-37).
+   DESPUES (GREEN): 9 passed
+
+Suite de la regla (NO modificada)
+---------------------------------------------------------------------------------------
+tests/test_b1_dec04_machine_required.py: 15 passed
+
+Resumen
+---------------------------------------------------------------------------------------
+- 14/14 archivos en GREEN; 0 aserciones, cuerpos esperados o códigos eliminados o rebajados;
+  0 skip/xfail añadidos; 0 cambios en backend/app.
+- 11 archivos con cambio de SOLO datos de montaje; 3 sin cambios (test_full_workflow_audit.py,
+  test_master_reference_tenancy.py, test_uat_hatchery_s1_identity.py) porque ninguno de sus
+  datos construía una carga/transferencia sin máquina.
+- 0 pruebas reportadas como no adaptables; 0 defectos de producto detectados por el camino
+  (la carga inicial/cutover histórico, que escribe por fuera del servicio, no mostró fallos
+  atribuibles a `RR-37`).

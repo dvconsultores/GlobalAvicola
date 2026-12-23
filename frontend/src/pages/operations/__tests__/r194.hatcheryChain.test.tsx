@@ -32,7 +32,7 @@ import { ToastProvider } from '../../../components/Toast'
 const LOTE_HAT = { id: 30, lot_code: 'L-HAT-194-01', bird_type: 'hatchery', farm_id: 1, house_id: 80, status: 'active' }
 const PLANTA = { id: 1, name: 'Planta Incubadora', code: 'PI', farm_id: 1 }
 const GALPON_80 = { id: 80, name: 'Galpón 80', farm_id: 1, capacity: 100000 }
-const INCUBADORA = { id: 1, name: 'Setter 1', code: 'SET1' }
+const INCUBADORA = { id: 1, name: 'Setter 1', code: 'SET1', hatchery_id: 1 }
 
 if (!window.matchMedia) {
   // @ts-expect-error polyfill de prueba
@@ -115,7 +115,11 @@ describe('R-194 · cadena de incubadora por UI', () => {
   it('AC-R194-03 · carga de incubadora envía petición', async () => {
     montar()
     await abrirEvento(/incubation_load/)
+    // `DEC-04` (`RR-37`): la carga exige la incubadora de la planta; elegir la planta limpia el
+    // lote (`HAT-S2-05`), así que la planta se elige antes del lote.
+    await elegirEnSelector(/Seleccionar incubadora/, /Planta Incubadora/)
     await elegirEnSelector(/Seleccionar lote/, /L-HAT-194-01/)
+    await elegirEnSelector(/Seleccionar incubadora/, /Setter 1/)
     cambio('hatchery_params.0.quantity_loaded', '500')
     await guardar()
   })

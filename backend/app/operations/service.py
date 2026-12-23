@@ -410,7 +410,13 @@ class OperationsService:
             datos_fm["phase_id"] = fase_derivada
             self.db.add(models.FeedMovement(event_id=event.id, **datos_fm))
         for hp in data.hatchery_params:
-            self.db.add(models.HatcheryParams(event_id=event.id, **hp.model_dump()))
+            datos_hp = hp.model_dump()
+            if datos_hp.get("hatchery_id") is None:
+                # `DEC-04`: la fila que informa la máquina y omite la planta la hereda de la
+                # máquina. No se inventa ninguna planta «no identificada».
+                datos_hp["hatchery_id"] = await self._planta_de_la_maquina(
+                    datos_hp.get("incubator_id"), datos_hp.get("hatcher_id"))
+            self.db.add(models.HatcheryParams(event_id=event.id, **datos_hp))
         for ins in data.inspection_details:
             self.db.add(models.InspectionDetail(event_id=event.id, **ins.model_dump()))
         for es in data.egg_storage_records:
@@ -1496,6 +1502,23 @@ class OperationsService:
         for fila in event.feed_movements:
             fila.week_number = semana
             fila.phase_id = fase
+
+    async def _planta_de_la_maquina(self, incubator_id: int | None, hatcher_id: int | None) -> int | None:
+        """`DEC-04` (`RR-37`): la planta que declara la máquina de la fila, para derivarla.
+
+        La planta de la fila es la de su máquina (`Incubator.hatchery_id` / `Hatcher.hatchery_id`).
+        La pertenencia de la máquina a la empresa ya la verificó `verificar_catalogos_del_evento`.
+        """
+        from ..masters.models import Hatcher, Incubator
+
+        for modelo, valor in ((Incubator, incubator_id), (Hatcher, hatcher_id)):
+            if valor is None:
+                continue
+            planta = (await self.db.execute(
+                select(modelo.hatchery_id).where(modelo.id == valor))).scalar_one_or_none()
+            if planta is not None:
+                return planta
+        return None
 
     def validar_cantidades_del_candidato(self, event: models.OperationalEvent, cambios: dict) -> None:
         """`SPEC 020 §3.1` (`RR-24`..`RR-26`): paridad de edición y corrección sobre el estado candidato.
