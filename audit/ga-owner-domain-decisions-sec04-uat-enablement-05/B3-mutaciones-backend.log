@@ -1,0 +1,110 @@
+B3 — Prueba de sensibilidad (mutaciones) del BACKEND de DEC-08/DEC-13
+=====================================================================
+IMPL_SHA     : 1aa22368a4f75dc8e2d36bd000c411ce43045941 (develop, HEAD sin cambios)
+Metodología  : una mutación mínima (rompe la regla, no la sintaxis) -> run_tests.sh dirigido
+               -> git restore --source=IMPL_SHA -- <archivo> -> git diff --stat vacío.
+Suites       : L = tests/test_a1_dec08_dec13_lot_plant.py (11 pruebas)
+               E = tests/test_a1_dec08_dec13_event_plant.py (13 pruebas)
+               U = tests/test_uat_hatchery_s1_closure.py (7 pruebas)
+Baseline     : L+E -> 24 passed (control verde antes de empezar)
+Estado final : tree restaurado, git diff --stat vacío (solo `??` ajenos preexistentes)
+
+MUTACIONES
+----------
+M1  | backend/app/operations/service.py | _exigir_planta_del_evento_igual_a_la_del_lote: se quita el `raise` de RR-38 (la comparación planta-evento/planta-lote no rechaza) | MUERTA | E (4 fallos): test_dec08_12, test_dec08_14b, test_dec08_16, test_dec08_20
+M2  | backend/app/operations/service.py | misma función: se invierte la comparación (`planta != planta_del_lote` -> `planta == planta_del_lote`) | MUERTA | E (7 fallos): test_dec08_12, test_dec08_13, test_dec08_14b, test_dec08_15b, test_dec08_16, test_dec08_17, test_dec08_20
+M3  | backend/app/operations/service.py | alta: se quita la herencia `datos_hp["hatchery_id"] = planta_del_lote` | MUERTA | E (1 fallo): test_dec08_15_fila_sin_planta_ni_maquina_hereda_la_del_lote
+M4  | backend/app/operations/service.py | _reglas_puras_del_candidato: se quita la llamada a _exigir_planta_del_evento_igual_a_la_del_lote en la rama `"lot_id" in cambios` (PUT que reasigna el evento a otro lote) | SUPERVIVIENTE | ninguno (13 passed en E)
+M5  | backend/app/operations/validators.py | validate_farm_house: se quita la condición de evento (`and event_type in EVENTOS_UBICADOS_POR_LA_PLANTA_DEL_LOTE`), el relajo BR-08 vale para todos los eventos con lote con planta | SUPERVIVIENTE | ninguno (20 passed en E+U)
+M6  | backend/app/operations/validators.py | validate_farm_house: se quita la condición de planta (`if lote_con_planta and ...` -> `if ...`), el relajo vale aunque el lote no tenga planta | MUERTA | E+U (4 fallos): test_dec08_17, test_dec08_18, test_dec08_19, U::test_x04_con_alta_manual_el_bloqueo_depende_de_la_ubicacion_no_del_origen
+M7a | backend/app/operations/service.py | alta: `lote_con_planta=True` fijo en validate_farm_house | MUERTA | E+U (3 fallos): test_dec08_17, test_dec08_18, U::test_x04_con_alta_manual_el_bloqueo_depende_de_la_ubicacion_no_del_origen
+M7b | backend/app/operations/service.py | alta: `lote_con_planta=False` fijo en validate_farm_house | MUERTA | E+U (7 fallos): test_dec08_12, test_dec08_13, test_dec08_14b, test_dec08_16, test_dec08_17, test_dec08_22, U::test_x04_el_lote_de_carga_inicial_con_planta_registra_recepcion_y_despacho_sin_granja
+M8  | backend/app/lots/service.py | _exigir_planta_del_lote: se quita `verificar_catalogo_de_empresa` (pertenencia/actividad de la planta) | MUERTA | L (3 fallos): test_dec08_03, test_dec08_04, test_dec08_07
+M9  | backend/app/lots/service.py | _exigir_planta_del_lote: se quita el chequeo `bird_type != "hatchery"` (RR-39) | MUERTA | L (2 fallos): test_dec08_05, test_dec08_08
+M10 | backend/app/lots/service.py | _exigir_planta_del_lote: se quita `exigir_activo=True` | MUERTA | L (1 fallo): test_dec08_04_planta_inactiva_se_rechaza
+M11 | backend/app/lots/service.py | update_lot: se quita el bloque que llama a _exigir_planta_del_lote (guarda del PUT) | MUERTA | L (2 fallos): test_dec08_07, test_dec08_08
+M12 | backend/app/lots/service.py | create_lot: se quita `hatchery_id=getattr(data, "hatchery_id", None)` del `Lot(...)` | MUERTA | L (3 fallos): test_dec08_01, test_dec08_07, test_dec08_09
+M13a| backend/app/lots/service.py | hatchery_review_required: se borra la rama `len(plantas) > 1` | MUERTA | L (1 fallo): test_dec08_09_marca_de_revision_de_la_planta
+M13b| backend/app/lots/service.py | hatchery_review_required: se borra la rama `any(p != declarada ...)` (devuelve False) | MUERTA | L (1 fallo): test_dec08_09_marca_de_revision_de_la_planta
+M14a| backend/app/cutover/service.py | _lote (creación): `hatchery_id=None` (el lote MIGRATED no recibe la planta de la apertura) | MUERTA | E (1 fallo): test_dec08_21
+M14b| backend/app/cutover/service.py | _lote (rama REUSE): se quita la condición `lote.hatchery_id is None` (pisa la planta declarada) | MUERTA | E (1 fallo): test_dec08_21
+M14c| backend/app/cutover/service.py | _lote (rama REUSE): quitar el relleno de hatchery_id | NO EJECUTADA (turnos) | —
+M15 | backend/alembic/versions/j5e6f7a8b9c0_dec08_dec13_lot_hatchery_plant.py | relleno: `COUNT(DISTINCT ...) = 1` -> `>= 1` | NO EJECUTADA (turnos) | —
+
+TOTALES (de las 17 mutaciones efectivamente ejecutadas)
+------------------------------------------------------
+15 muertas / 2 supervivientes  (M4, M5)
+Pendientes de ejecutar: M14c, M15
+
+SUPERVIVIENTES — comportamiento que queda sin proteger
+------------------------------------------------------
+M4 (`_reglas_puras_del_candidato` -> rama `"lot_id" in cambios`): ninguna prueba de E (ni de
+   U) hace un `PUT /api/v1/operations/{id}` cambiando `lot_id` de un evento cuyas filas
+   `hatchery_params` persistidas apuntan a una planta distinta de la del lote destino. Sin esa
+   prueba, un `PUT` que reasigne el evento a un lote de otra planta no rechaza con RR-38 y la
+   contradicción evento/lote queda persistida. La rama del alta (M1/M2) sí está cubierta; la
+   de edición no.
+
+M5 (`validate_farm_house` -> quitar la condición de tipo de evento): el relajo de BR-08 podría
+   aplicarse a CUALQUIER evento de un lote con planta (`bird_reception`, `egg_collection`,
+   `bird_exit`, `farm_inspection`, ...) y ni E ni U lo detectan. Ninguna prueba envía un evento
+   que NO sea `egg_reception_hatchery`/`chick_dispatch` sobre un lote con planta sin granja ni
+   galpón esperando BR-08. Es decir: no hay control negativo de que el relajo esté acotado a
+   los dos eventos de `EVENTOS_UBICADOS_POR_LA_PLANTA_DEL_LOTE`.
+
+
+=====================================================================
+CIERRE — 2 supervivientes cerradas + 2 mutaciones pendientes ejecutadas
+=====================================================================
+IMPL_SHA     : 1aa22368a4f75dc8e2d36bd000c411ce43045941
+Suites       : L = tests/test_a1_dec08_dec13_lot_plant.py (11 pruebas)
+               E = tests/test_a1_dec08_dec13_event_plant.py (15 pruebas — 2 nuevas)
+               U = tests/test_uat_hatchery_s1_closure.py (7 pruebas)
+Producción   : sin cambios; solo `backend/tests/test_a1_dec08_dec13_event_plant.py` queda modificado
+
+PRUEBAS NUEVAS (cierre de M4 y M5)
+----------------------------------
+dec08_23 | E | test_dec08_23_put_que_cambia_el_lote_a_otra_planta_se_rechaza_con_rr38
+   Evento de incubación (recepción + carga en `inc_a1`) sobre un lote de la planta A, con su
+   fila `hatchery_params` persistida en `hat_a1`. `PUT /api/v1/operations/{id}` con
+   `{"lot_id": <lote de la planta B>}` -> 400 `RR-38` «La planta del evento no coincide con la
+   planta del lote» y el lote del evento NO cambia en BD (se relee `operational_events.lot_id`).
+   Control positivo: `PUT` con lote destino de la MISMA planta A -> 200 y el evento queda
+   reasignado. El lote destino recibe una recepción previa de huevo fértil: sin ese saldo, el
+   control positivo moriría por `BR-03` (`validate_salida_en_destino` valida la salida en el
+   destino como un alta) y no por `RR-38`; con el saldo, la única regla en juego es `RR-38`.
+   El evento está en `REGISTERED` (editable) y sin vínculo de trazabilidad: no hizo falta
+   preparar nada más.
+
+dec08_24 | E | test_dec08_24_el_relajo_de_br08_no_alcanza_a_otros_eventos_de_un_lote_con_planta
+   Lote de incubadora CON planta (`hat_a1`) y SIN granja ni galpón. `POST /api/v1/operations`
+   con `egg_dispatch` (10 huevos fértiles, sin `farm_id` ni `house_id`) -> 400 `BR-08`
+   «El evento 'egg_dispatch' requiere una granja asignada» y ningún evento persistido.
+   `egg_dispatch` llega a `BR-08` sin chocar antes con otra regla: `validate_farm_house` corre
+   en `_apply_business_rules` antes de las validaciones de saldo (`BR-02`). Además se llama el
+   validador de frente: `validate_farm_house("egg_dispatch", None, None, lote_con_planta=True)`
+   lanza `BusinessRuleViolation` con `rule_id == "BR-08"`, mientras que
+   `validate_farm_house("egg_reception_hatchery", None, None, lote_con_planta=True)` no lanza.
+
+MUTACIONES DE CIERRE
+--------------------
+M4   | backend/app/operations/service.py | _reglas_puras_del_candidato: se quita la llamada a _exigir_planta_del_evento_igual_a_la_del_lote en la rama `"lot_id" in cambios` (sustituida por `pass`) | MUERTA | E (1 fallo): test_dec08_23 — el `PUT` a un lote de otra planta pasa `RR-38` y muere más abajo en `BR-03` («Carga de incubadora (100) excede los huevos disponibles en incubadora (0)», rule BR-03)
+M5   | backend/app/operations/validators.py | validate_farm_house: se quita `event_type in EVENTOS_UBICADOS_POR_LA_PLANTA_DEL_LOTE` de la condición del relajo (`if lote_con_planta and ...` -> `if lote_con_planta`) | MUERTA | E (1 fallo): test_dec08_24 — `egg_dispatch` sobre lote con planta ya no recibe `BR-08` sino `BR-02` («Despacho de huevos (10) excede el saldo disponible (0)», rule BR-02), y la llamada directa al validador deja de lanzar
+M14c | backend/app/cutover/service.py | _lote (rama REUSE): se quita el relleno de `hatchery_id` cuando el lote no declaraba planta (cuerpo sustituido por `pass`) | MUERTA | E (1 fallo): test_dec08_21 — «el REUSE sin planta la recibe»: `plantas[lotes[ref_sin]] == None` frente a `ids["hatchery_id"]`
+M15  | backend/alembic/versions/j5e6f7a8b9c0_dec08_dec13_lot_hatchery_plant.py | `_SQL_RELLENO`: `) = 1` -> `) >= 1` | MUERTA | L solo (1 fallo): test_dec08_11_relleno_copia_la_planta_solo_si_es_inequivoca — el UPDATE revienta con `CardinalityViolationError: more than one row returned by a subquery used as an expression` al haber un lote con aperturas en dos plantas distintas. No lo tapa ningún UNIQUE de `hatchery_openings`: el fallo es de la propia migración, que se aplica al arrancar el arnés.
+
+Restauración verificada tras cada mutación:
+   git restore --source=IMPL_SHA -- <archivo>  ->  `git diff --stat -- <archivo>` vacío
+   (M4 service.py · M5 validators.py · M14c cutover/service.py · M15 migración)
+
+CORRIDA DE CONTROL FINAL (árbol restaurado + las dos pruebas nuevas)
+--------------------------------------------------------------------
+   bash backend/scripts/run_tests.sh tests/test_a1_dec08_dec13_lot_plant.py \
+        tests/test_a1_dec08_dec13_event_plant.py tests/test_uat_hatchery_s1_closure.py
+   -> 33 passed (L 11 · E 15 · U 7)
+
+TOTALES FINALES (19 sub-mutaciones)
+-----------------------------------
+19 muertas / 0 supervivientes
+   M1, M2, M3, M4, M5, M6, M7a, M7b, M8, M9, M10, M11, M12, M13a, M13b, M14a, M14b, M14c, M15
+Sin comportamiento de DEC-08/DEC-13 que quede sin proteger en el backend.

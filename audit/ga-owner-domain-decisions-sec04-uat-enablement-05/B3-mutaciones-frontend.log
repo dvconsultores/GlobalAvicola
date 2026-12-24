@@ -1,0 +1,27 @@
+# B3 · Prueba de sensibilidad (mutaciones) del FRONTEND de DEC-08 / DEC-13
+# IMPL_SHA=1aa22368a4f75dc8e2d36bd000c411ce43045941 · rama develop · sin ramas/commit/push/git add
+# Suite: frontend/src/pages/lots/__tests__/a1.dec08.lotPlant.test.tsx + frontend/src/pages/operations/__tests__/a1.dec08.eventPlant.test.tsx
+# Baseline (pre-mutaciones): 2 archivos, 21 pruebas, todas en verde.
+# node v24.13.0 · vitest v4.1.11 · cada mutación restaurada con `git restore --source=<IMPL_SHA> -- <archivo>` y `git diff --stat` vacío verificado.
+# Archivos: P=frontend/src/pages/operations/operationPayload.ts · O=frontend/src/pages/operations/OperationFormPage.tsx · LF=frontend/src/pages/lots/LotFormPage.tsx · LD=frontend/src/pages/lots/LotDetailPage.tsx
+
+F1 | P  | errorDePlantaDelLote devuelve siempre null (no 'operations.plantMismatchLot') | MUERTA | 3 fallos: DEC08-F12, DEC08-F13, DEC08-F15
+F2 | P  | ignora las filas (no recorre datos.filas; solo contrasta plantaSeleccionada) | MUERTA | 3 fallos: DEC08-F12, DEC08-F13, DEC08-F15
+F3 | P  | ignora plantaSeleccionada (solo contrasta las filas) | MUERTA | 1 fallo: DEC08-F12
+F4 | P  | plantaDeLaMaquina devuelve siempre undefined (la fila no hereda la planta de su máquina) | MUERTA | 2 fallos: DEC08-F13, DEC08-F15
+F5 | P  | comparación invertida (Number(planta) === delLote ⇒ mismatch) | MUERTA | 5 fallos: DEC08-F11, DEC08-F12, DEC08-F13, DEC08-F15b, DEC08-F16
+F6 | O  | eliminado el bloque de compuerta `if (faltaDePlanta) {...}` del onSubmit (no corta el envío) | MUERTA | 1 fallo: DEC08-F15
+F7 | O  | eliminado el useEffect que fija selectedHatcheryId a la planta del lote | MUERTA | 2 fallos: DEC08-F14, DEC08-F15b
+F8 | O  | selector de planta deja de deshabilitarse (disabled={plantaDelLote !== null} → disabled={false}) | MUERTA | 1 fallo: DEC08-F14
+F9 | LF | hatchery_id viaja también para tipos que no son incubadora (se quitó el condicional del payload) | MUERTA | 1 fallo: DEC08-F04
+F10 | LF | selector «Planta incubadora» visible para todos los tipos (esIncubadora → true) | MUERTA | 1 fallo: DEC08-F01
+F11 | LF | asterisco de Granja vuelve a mostrarse en lotes de incubadora (!esIncubadora → true) | MUERTA | 1 fallo: DEC08-F05
+F12 | LF | el payload nunca lleva la planta elegida (hatchery_id omitido siempre) | MUERTA | 2 fallos: DEC08-F02, DEC08-F03
+F13a | LD | la advertencia hatchery_review_required nunca se muestra | MUERTA | 1 fallo: DEC08-F07
+F13b | LD | la advertencia hatchery_review_required se muestra siempre | MUERTA | 1 fallo: DEC08-F07
+F14 | LD | «Asignar planta» visible aunque el lote ya tenga planta (se quitó lot.hatchery_id == null) | MUERTA | 1 fallo: DEC08-F09
+F15 | LD | «Asignar planta» visible sin el permiso lots:update (se quitó can({permission:'lots:update'})) | MUERTA | 1 fallo: DEC08-F09
+F16 | LD | el PUT de asignación envía { hatchery: id } en lugar de { hatchery_id: id } | MUERTA | 1 fallo: DEC08-F08
+
+TOTALES: 17 mutaciones ejecutadas · 17 MUERTAS · 0 SUPERVIVIENTES
+Ninguna mutación quedó aplicada: todas restauradas desde IMPL_SHA con `git diff --stat -- frontend` vacío verificado.

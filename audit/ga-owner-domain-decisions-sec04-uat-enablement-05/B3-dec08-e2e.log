@@ -1,0 +1,236 @@
+================================================================================
+B3 · DEC-08 / DEC-13 (RR-38, RR-39) — habilitación UAT — suite E2E de procesos (Playwright)
+================================================================================
+Repo      : GlobalAvicola · rama develop · HEAD 1aa2236 (DEC-08/DEC-13 backend+frontend)
+            + backend/tests/test_a1_dec08_dec13_event_plant.py sin commitear (del orquestador;
+            NO modificado, NO ejecutado y NO incluido en ninguna otra operación de esta tarea)
+Arnés     : bash scripts_e2e.sh e2e/<spec>.spec.ts --workers=1
+            (base aislada, backend 8099, frontend 5199, Node v24 vía nvm, secretos
+            aleatorios del arnés NO copiados aquí)
+Ejecución : UN spec a la vez, en primer plano (un solo juego de puertos), sin nada en paralelo
+Regla     : DEC-08 · DEC-13
+              · `lots.hatchery_id` (columna opcional): la planta incubadora es la ubicación
+                operativa del lote de incubadora
+              · cutover: la planta del lote se rellena desde la apertura (solo incubadora,
+                solo si el lote no declaraba ninguna)
+              · BR-08: con planta en el lote, `egg_reception_hatchery` y `chick_dispatch`
+                no exigen granja ni galpón
+              · RR-38: un evento cuya fila `hatchery_params` apunta a otra planta que la del
+                lote responde 400 «La planta del evento no coincide con la planta del lote»
+              · RR-39: la planta solo ubica lotes de incubadora, de la empresa y activa
+              · UI: selector «Planta incubadora» en el alta (tipo incubadora), planta/aviso/
+                «Asignar planta» en el detalle, planta fijada en el asistente de operaciones
+Nota de saneado: este log no contiene DSN, tokens, contraseñas ni los secretos
+aleatorios que genera el arnés. Sólo recuentos, nombres de spec y causa de fallo.
+
+--------------------------------------------------------------------------------
+1 · INVENTARIO Y RUTAS REALES
+--------------------------------------------------------------------------------
+La delegación nombra los specs como `frontend/e2e/<spec>.spec.ts`. Esa carpeta **no
+existe**: la suite E2E de procesos vive en `e2e/` (raíz del repositorio,
+`playwright.config.ts` → proyecto `procesos`, `testDir: './e2e'`) y es la que el arnés
+descubre con `bash scripts_e2e.sh e2e/<spec>.spec.ts`. Todos los nombres de la delegación
+tienen el prefijo `proceso-`, y el de P-16 es `proceso-p16-cutover-hatchery.spec.ts`:
+
+  delegación              → spec real ejecutado
+  spec018-…               → e2e/proceso-spec018-cutover-hatchery-v4.spec.ts
+  spec018d-…              → e2e/proceso-spec018d-hatchery-v4-fosa-od02.spec.ts
+  spec018e-…              → e2e/proceso-spec018e-hatchery-v4-br03-unknown.spec.ts
+  spec021-…               → e2e/proceso-spec021-uat-hatchery-s1.spec.ts
+  p05-incubacion          → e2e/proceso-p05-incubacion.spec.ts
+  p16-cutover-hatchery    → e2e/proceso-p16-cutover-hatchery.spec.ts
+  p20-uat-breeder-…-s2    → e2e/proceso-p20-uat-breeder-production-hatchery-s2.spec.ts
+  p15-reportes-…          → e2e/proceso-p15-reportes-e-indicadores.spec.ts
+  (nuevo)                 → e2e/spec022-dec08-lote-con-planta.spec.ts
+
+Specs que crean lotes por la interfaz (`grep -l "lots/new" e2e/*.spec.ts`):
+  e2e/proceso-p03-curvas-ui.spec.ts      (3 navegaciones a /lots/new)
+  — ningún otro spec usa `/lots/new`; `grep` de `/lots` devuelve 20 specs, pero todos los
+    demás crean o leen el lote por API (p11, p10, p14, p16b, p18*, p19c, spec008, spec016,
+    spec019, spec020b/c, navigation-consistency).
+  También se ejecutó `e2e/proceso-p11-activacion-manual-de-lotes.spec.ts`, que es el que
+  más superficies de `lots` ejercita (alta, `GET /lots/{id}`, `opening-balance`).
+
+Ningún spec de los listados afirma como comportamiento de dominio algo que DEC-08/DEC-13
+cambie: el montaje de la incubadora ya declaraba la planta del escenario (heredada de
+`DEC-04`) y el cutover de incubadora resolvía una única planta (`crearMaestrosCutover`),
+de modo que la planta que RR-38 exige coincide con la que el lote recibe de su apertura.
+
+--------------------------------------------------------------------------------
+2 · RESULTADO LITERAL (cada spec con el arnés, uno a la vez)
+--------------------------------------------------------------------------------
+spec                                                        passed failed skipped  tiempo   resultado
+e2e/proceso-p05-incubacion.spec.ts                              8      0       0    5.0s    passed
+e2e/proceso-p15-reportes-e-indicadores.spec.ts                  4      0       0    2.8s    passed
+e2e/proceso-p16-cutover-hatchery.spec.ts                        1      0       0   17.8s    passed
+e2e/proceso-p20-uat-breeder-production-hatchery-s2.spec.ts      2      0       0   10.6s    passed
+e2e/proceso-spec018-cutover-hatchery-v4.spec.ts                 6      0       0   29.7s    passed
+e2e/proceso-spec018d-hatchery-v4-fosa-od02.spec.ts              4      0       0   19.7s    passed
+e2e/proceso-spec018e-hatchery-v4-br03-unknown.spec.ts           1      0       0   15.5s    passed
+e2e/proceso-spec021-uat-hatchery-s1.spec.ts                     9      0       0   48.1s    passed
+e2e/proceso-p03-curvas-ui.spec.ts  (alta de lote por la UI)    13      0       0   1.3m     passed
+e2e/proceso-p11-activacion-manual-de-lotes.spec.ts              6      0       0    4.8s    passed
+                                                              ----   ----    ----
+SUBTOTAL specs heredados/delegados                             54      0       0
+
+e2e/spec022-dec08-lote-con-planta.spec.ts  (NUEVO, DEC-08)      5      0       0   21.0s    passed
+                                                              ----   ----    ----
+TOTAL                                                          59      0       0
+
+Salida literal (última línea de cada corrida, `--workers=1`):
+  proceso-p05-incubacion.spec.ts                            →  8 passed (5.0s)
+  proceso-p15-reportes-e-indicadores.spec.ts                →  4 passed (2.8s)
+  proceso-p16-cutover-hatchery.spec.ts                      →  1 passed (17.8s)
+  proceso-p20-uat-breeder-production-hatchery-s2.spec.ts    →  2 passed (10.6s)
+  proceso-spec018-cutover-hatchery-v4.spec.ts               →  6 passed (29.7s)
+  proceso-spec018d-hatchery-v4-fosa-od02.spec.ts            →  4 passed (19.7s)
+  proceso-spec018e-hatchery-v4-br03-unknown.spec.ts         →  1 passed (15.5s)
+  proceso-spec021-uat-hatchery-s1.spec.ts                   →  9 passed (48.1s)
+  proceso-p03-curvas-ui.spec.ts                             → 13 passed (1.3m)
+  proceso-p11-activacion-manual-de-lotes.spec.ts            →  6 passed (4.8s)
+  spec022-dec08-lote-con-planta.spec.ts                     →  5 passed (21.0s)
+
+--------------------------------------------------------------------------------
+3 · SPECS ADAPTADOS
+--------------------------------------------------------------------------------
+NINGUNO. Los diez specs heredados pasaron a la primera, sin tocar una línea de ningún
+spec, de ningún helper (`test-support/e2e-api.ts`, `test-support/cutover.ts`,
+`test-support/cutover-flow.ts`) ni de `playwright.config.ts`. No se debilitó ni se borró
+ninguna aserción, no se cambió ningún código de regla esperado y no se marcó nada `skip`.
+
+Por qué no hacía falta:
+  · `spec018`, `spec018d`, `spec018e` — su helper local `cargar()` declara
+    `incubator_id: maestros.incubatorId` (adaptación de DEC-04); `maestros` es el de
+    `crearMaestrosCutover`, la **misma** planta que la fila declara en `hatchery_code` y
+    que el cutover copia a `lots.hatchery_id`. La planta del evento y la del lote
+    coinciden: RR-38 no se dispara y la regla que decide sigue siendo BR-03 /
+    CUTOVER_BALANCE_INCOMPLETE, como el spec exige.
+  · `p16-cutover-hatchery` (y con él `test-support/cutover-flow.ts`) —
+    `primerEventoPostCorte` (BU hatchery) declara `incubator_id: m.incubatorId` de la
+    planta del escenario; el lote migrado hereda esa misma planta de su apertura ⇒ el
+    primer evento post-corte sigue siendo 201. El rechazo CUT-GL-02 de `cutover-flow`
+    (carga con `hatchery_params: [{ quantity_loaded: 1 }]`, sin máquina) sigue devolviendo
+    CUT-GL-02 porque `validate_event_date` se evalúa antes de RR-37 y de RR-38.
+  · `spec021-uat-hatchery-s1` — la cadena registra la carga y la transferencia con
+    incubadora/nacedora de la planta del propio spec y el lote del escenario es un lote de
+    incubadora **sin** planta (`crearEscenario` no declara `hatchery_id`), de modo que
+    RR-38 no aplica y BR-08 sigue estricto: nada cambia para ese montaje.
+  · `p05-incubacion`, `p15-reportes-e-indicadores` — lotes creados por `crearEscenario`
+    con granja y galpón y sin planta: reglas anteriores intactas.
+  · `p20-uat-breeder-production-hatchery-s2` — el único cambio de etiqueta de su
+    superficie (el `*` de obligatorio del label «Incubadora») ya lo resolvió DEC-04; la
+    pantalla de lotes no interviene.
+  · `p03-curvas-ui` — el alta que ejercita es de tipo `breeder`: el selector «Planta
+    incubadora» solo se renderiza para `hatchery`, así que el formulario que ve ese spec
+    no cambia.
+  · `p11-activacion-manual-de-lotes` — alta de lote por API sin `hatchery_id`: el campo es
+    opcional (RR-39 no lo exige) y el contrato de `opening-balance` no se toca.
+
+--------------------------------------------------------------------------------
+4 · SPEC NUEVO — e2e/spec022-dec08-lote-con-planta.spec.ts
+--------------------------------------------------------------------------------
+Montaje por API (cutover real por CSV del contrato v4, ciclo submit → approve con otro
+actor → apply) y verificación visible en la interfaz. Modo `serial`, 5 casos, 5 passed.
+
+  E2E-DEC08-01 · la carga inicial de incubadora deja el lote con planta, sin granja ni galpón
+      batch de cutover de incubadora (corte 31 días atrás) → plantilla CSV **descargada de
+      ESA carga** → fila canónica de `filasPorBu('hatchery')` (que no declara `farm_code` ni
+      `house_name`: se afirma explícitamente) → upload 0 inválidas → apply.
+      `GET /lots/{id}`: `bird_type='hatchery'`, `hatchery_id === maestros.hatcheryId`,
+      `farm_id === null`, `house_id === null`. Y la reconciliación declara la misma planta
+      en `opening.hatchery.hatchery_id`.
+      (cubre el tramo (a) de la delegación)
+
+  E2E-DEC08-02 · la recepción de huevos en incubadora sin granja ni galpón se registra y el
+                detalle muestra la planta
+      `POST /operations {event_type:'egg_reception_hatchery', egg_movements:[{fertile,500}]}`
+      **sin `farm_id` ni `house_id`** → 201 (antes de DEC-08 respondía 400 BR-08). El evento
+      queda listado en el lote. En la UI, `/lots/{id}` muestra la fila «Planta incubadora»
+      con el nombre real de la planta, y **no** ofrece el control «Asignar planta».
+      (cubre el tramo (b))
+
+  E2E-DEC08-03 · la carga con máquina de otra planta del mismo lote se rechaza con RR-38
+      `crearMaquinasDePlanta('P22')` da una segunda planta de la **misma** empresa con su
+      incubadora activa (así BR-07 y RR-37 pasan y lo único que choca es la planta).
+      `incubation_load` con esa incubadora → 400, `rule === 'RR-38'` y `detail` contiene
+      «La planta del evento no coincide con la planta del lote». La negativa **no persiste**
+      evento. CONTROL: la misma carga con la incubadora de la planta del lote → 201.
+      (cubre el tramo (c))
+
+  E2E-DEC08-04 · el alta de lote de incubadora por la interfaz con planta elegida deja la
+                planta en el detalle
+      `/lots/new` → código, tipo `hatchery` (el selector de planta solo existe entonces),
+      `#lot-hatchery` con la planta, fecha de inicio → «Crear Lote» → redirige a
+      `/lots/{id}`. `GET /lots/{id}` devuelve `hatchery_id` persistido y el detalle pinta la
+      fila «Planta incubadora» con el nombre de la planta.
+      (cubre la primera mitad del tramo (d))
+
+  E2E-DEC08-05 · un lote de incubadora sin planta ofrece «Asignar planta» y la asignación se
+                ve en el detalle
+      lote de incubadora por API **sin** `hatchery_id` (`null`). El detalle no tiene fila de
+      planta y sí el control `#lot-hatchery-assign` + botón «Asignar planta». Se elige la
+      planta y se pulsa: el detalle relee el lote, muestra la planta (nombre real) y el
+      control desaparece. `GET /lots/{id}` confirma que la asignación es del servidor.
+      (cubre la segunda mitad del tramo (d))
+
+Los cinco tramos de la delegación quedaron cubiertos; no hubo ninguno inestable ni
+descartado. El spec no escribe evidencia bajo `audit/` (no pisa PNG/JSON de otras
+misiones) ni capturas: su verdad es la respuesta del servidor y el DOM.
+
+--------------------------------------------------------------------------------
+5 · HALLAZGOS DE PRODUCCIÓN
+--------------------------------------------------------------------------------
+Ninguno. No apareció ningún fallo atribuible a `backend/app` ni a `frontend/src`: los once
+specs ejecutados pasan con el código de 1aa2236 tal cual.
+
+--------------------------------------------------------------------------------
+6 · EVIDENCIA HISTÓRICA BAJO `audit/` — RESTAURADA
+--------------------------------------------------------------------------------
+Los E2E regeneran por diseño la evidencia de misiones anteriores (JSON y PNG de
+spec018/018d/018e, p20 y spec021). Tras la última corrida se restauraron con
+`git restore -- <rutas exactas>` **22 archivos rastreados** ajenos a esta tarea:
+
+  audit/ga-cutover-hatchery-v4/evidence/e2e_spec018/
+      e2e_spec018_hatchery_v4.json
+      screenshots/{p02_preview,p02_reconciliacion,p02_relogin,p03_csv_reconciliacion,p04_negativos}.png
+  audit/ga-hatchery-v4-br03-unknown-failsafe/evidence/e2e_br03/
+      e2e_spec018e_br03_unknown.json
+      screenshots/{br03_01_preview_unknown,br03_01_reconciliacion,br03_01_relogin}.png
+  audit/ga-hatchery-v4-od02-pit-preload/evidence/e2e_od02/
+      e2e_spec018d_fosa_od02.json
+      screenshots/{od02_01_preview,od02_01_reconciliacion,od02_01_relogin,od02_03_fosa_vacia}.png
+  audit/ga-uat-breeder-production-s1-hatchery-s2/evidencia-e2e-p20.json
+  audit/ga-uat-hatchery-s1-2026-12-08/screenshots/
+      {02-validacion-recepcion-vacia,03-adjunto-pdf,04-detalle-planta-incubadora,
+       05-revision-cantidades,06-reporte-de-lote,07-historial-filtrado}.png
+
+`git status --short` final contiene SOLO:
+  M  backend/tests/test_a1_dec08_dec13_event_plant.py   (del orquestador; no tocado aquí)
+  ?? e2e/spec022-dec08-lote-con-planta.spec.ts          (spec nuevo de esta tarea)
+  ?? audit/ga-owner-domain-decisions-sec04-uat-enablement-05/B3-dec08-e2e.log  (este log)
+  ?? + los `??` ajenos que ya estaban antes de empezar (los cinco
+     `audit/*/postdeploy/` y el `.~lock…xlsx#` de «Imagen de Procesos Documentado»)
+
+No se hizo commit, push, rama ni `git add`. No se leyó `.env`. No se tocó
+`.github/workflows`. No se ejecutó DROP/TRUNCATE ni ninguna llamada a SAP.
+
+--------------------------------------------------------------------------------
+7 · OBSERVACIONES
+--------------------------------------------------------------------------------
+· El arnés imprime en cada corrida el aviso de entorno de `passlib`/`bcrypt`
+  («error reading bcrypt version») y un `StarletteDeprecationWarning` de
+  `HTTP_422_UNPROCESSABLE_ENTITY`: es ruido preexistente del entorno y no afecta a los
+  resultados.
+· La migración `j5e6f7a8b9c0` (DEC-08/DEC-13) se aplica en cada arranque del arnés sobre la
+  base aislada e imprime «lotes con planta copiada de su apertura: 0» porque la base de
+  pruebas se resetea antes de cada spec: el relleno de lotes preexistentes no tiene nada
+  que copiar en este arnés (sí está cubierto por la suite backend).
+· La primera corrida de cada spec paga ~8 s de arranque (migraciones + semillas + servidor
+  Vite); el tiempo anotado en la tabla es el que informa Playwright, no el del arnés.
+· `e2e/spec022-dec08-lote-con-planta.spec.ts` se ejecutó dos veces: 5 passed (21.0s) y
+  5 passed (16.7s). Reproducible con `--workers=1` y sin escribir nada bajo `audit/`.
+· `*.log` está en `.gitignore` (.gitignore:77), de modo que este B3-dec08-e2e.log no
+  aparece en `git status`: queda en disco y necesitará `git add -f` cuando el orquestador
+  consolide, igual que se hizo con los B1/B2/S*.log ya rastreados de esta carpeta. No se
+  hizo `git add` aquí porque la delegación lo prohíbe expresamente.
+================================================================================

@@ -715,5 +715,79 @@ async def test_dec08_22_empresa_ajena_no_opera_el_lote_con_planta_ajeno(http_cli
     assert (await _recepcion(http_client, esc813e, lote)).status_code == 201, "la dueña sí"
 
 
+# ── Edición: reasignar el evento a otro lote (`RR-38`) ────────────────────────
+
+
+async def test_dec08_23_put_que_cambia_el_lote_a_otra_planta_se_rechaza_con_rr38(
+        http_client, esc813e):
+    """`DEC-08` / `DEC-13` · `RR-38`: reasignar el evento a un lote de **otra** planta se rechaza.
+
+    El contrato de `PUT` no transporta las filas de `hatchery_params`: la planta del evento son
+    las filas ya persistidas. Cambiar el lote del evento por uno de otra planta deja la
+    contradicción que `RR-38` prohíbe, y se denuncia antes de escribir: el lote del evento no
+    cambia en la base. El control positivo —lote destino de la **misma** planta— entra: la
+    regla mira la planta, no el cambio de lote en sí.
+    """
+    origen = await _lote(esc813e, hatchery_id=esc813e["hat_a1"])
+    assert (await _recepcion(http_client, esc813e, origen)).status_code == 201, "saldo fértil"
+    carga = await _carga(http_client, esc813e, origen, esc813e["inc_a1"])
+    assert carga.status_code == 201, carga.text
+    evento_id = carga.json()["id"]
+    assert await _filas_de_parametros(esc813e, origen) == [
+        (esc813e["hat_a1"], esc813e["inc_a1"], None, 100)], "la planta del evento, persistida"
+
+    ajena = await _lote(esc813e, hatchery_id=esc813e["hat_a2"])
+    r = await _put(http_client, esc813e, evento_id, {"lot_id": ajena})
+    assert r.status_code == 400, r.text
+    assert r.json().get("rule") == "RR-38", r.text
+    assert r.json().get("detail") == (
+        "La planta del evento no coincide con la planta del lote"), r.text
+    assert int(await _en_base(
+        esc813e, "SELECT lot_id FROM operational_events WHERE id = :e", e=evento_id)) == origen, (
+        "el evento rechazado sigue en su lote")
+
+    # Control positivo: el lote destino de la misma planta recibe el evento. Se le da saldo de
+    # huevo fértil para que la reasignación no choque con `BR-03` (la salida se valida en el
+    # destino como un alta) y la única regla en juego sea `RR-38`.
+    propia = await _lote(esc813e, hatchery_id=esc813e["hat_a1"])
+    assert (await _recepcion(http_client, esc813e, propia)).status_code == 201, "saldo del destino"
+    r = await _put(http_client, esc813e, evento_id, {"lot_id": propia})
+    assert r.status_code == 200, r.text
+    assert int(await _en_base(
+        esc813e, "SELECT lot_id FROM operational_events WHERE id = :e", e=evento_id)) == propia
+
+
+# ── `BR-08`: el relajo está acotado a los dos eventos de incubadora ───────────
+
+
+async def test_dec08_24_el_relajo_de_br08_no_alcanza_a_otros_eventos_de_un_lote_con_planta(
+        http_client, esc813e):
+    """`DEC-08` / `DEC-13`: el relajo de `BR-08` vale solo para `egg_reception_hatchery` y
+    `chick_dispatch`.
+
+    Un lote de incubadora con planta y sin granja ni galpón no abre `BR-08` a cualquier evento:
+    el despacho de huevos —que no está en `EVENTOS_UBICADOS_POR_LA_PLANTA_DEL_LOTE`— sigue
+    exigiendo granja y galpón, con su mensaje de siempre. El validador, llamado de frente,
+    confirma la frontera: con el mismo lote con planta y la misma ubicación ausente, el rechazo
+    cae en `egg_dispatch` y no en `egg_reception_hatchery`.
+    """
+    from app.operations.validators import BusinessRuleViolation, validate_farm_house
+
+    lote = await _lote(esc813e, hatchery_id=esc813e["hat_a1"])
+    r = await _op(http_client, esc813e, _cuerpo(
+        lote, "egg_dispatch", egg_movements=[{"egg_type": "fertile", "quantity": 10}]))
+    assert r.status_code == 400, r.text
+    assert r.json().get("rule") == "BR-08", r.text
+    assert r.json().get("detail") == (
+        "El evento 'egg_dispatch' requiere una granja asignada"), r.text
+    assert await _eventos_del_lote(esc813e, lote) == 0, "no queda evento rechazado"
+
+    with pytest.raises(BusinessRuleViolation) as rechazo:
+        await validate_farm_house("egg_dispatch", None, None, lote_con_planta=True)
+    assert rechazo.value.rule_id == "BR-08", str(rechazo.value)
+    assert rechazo.value.message == (
+        "El evento 'egg_dispatch' requiere una granja asignada"), str(rechazo.value)
+    await validate_farm_house("egg_reception_hatchery", None, None, lote_con_planta=True)
+
 
 
