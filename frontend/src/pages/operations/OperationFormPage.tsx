@@ -7,7 +7,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom'
 import { ChevronLeft, Plus, Trash2 } from 'lucide-react'
 import api from '../../services/api'
 import { useToast, getErrorMessage } from '../../components/Toast'
-import { serializarAlmacenamientoDeHuevos, serializarMovimientosDeAves, serializarMovimientosDeAlimento, serializarParamsDeIncubadora, identificadorDeOrdenSap, resolverUbicacionDelEvento, resolverStageDelAsistente, limpiarVacios, anclarCampoEnPrimeraFila, validarReglasDeNacimiento, validarObligatoriosDeOperacion, errorDeRecoleccionSinCantidad, errorDeMaquinaObligatoria } from './operationPayload'
+import { serializarAlmacenamientoDeHuevos, serializarMovimientosDeAves, serializarMovimientosDeAlimento, serializarParamsDeIncubadora, identificadorDeOrdenSap, resolverUbicacionDelEvento, resolverStageDelAsistente, limpiarVacios, anclarCampoEnPrimeraFila, validarReglasDeNacimiento, validarObligatoriosDeOperacion, errorDeRecoleccionSinCantidad, errorDeMaquinaObligatoria, errorDePlantaDelLote } from './operationPayload'
 import { hoyISO } from '../../utils/dates'
 import { maquinasDeLaPlanta, maquinaCompatible } from './hatcheryMachines'
 import TransportInspectionFields from './TransportInspectionFields'
@@ -304,6 +304,14 @@ export default function OperationFormPage() {
  const lotId = watch('lot_id')
  // `R-190`: el lote seleccionado a nivel de componente — la derivación del JSX y de la guarda lo consulta.
  const selectedLot = useMemo(() => lots.find((l: any) => l.id === lotId) ?? null, [lots, lotId])
+ // `DEC-08` / `DEC-13`: la planta incubadora del lote es su ubicación operativa — al elegir el
+ // lote, la planta del evento queda fijada a la suya (el selector se deshabilita y las máquinas
+ // visibles se filtran por ella). Un lote sin planta (anterior a la decisión) conserva el
+ // comportamiento de siempre: la planta se elige a mano.
+ const plantaDelLote = Number(selectedLot?.hatchery_id) > 0 ? Number(selectedLot?.hatchery_id) : null
+ useEffect(() => {
+   if (plantaDelLote !== null) setSelectedHatcheryId(plantaDelLote)
+ }, [plantaDelLote])
  // `SPEC 020 §6` · `RR-30`/`RR-34`: semana y fase de solo lectura, derivadas del lote y de la fecha.
  const fechaDelEvento = watch('event_date')
  const semanaDerivada = useMemo(
@@ -580,6 +588,22 @@ export default function OperationFormPage() {
         const faltaDeMaquina = errorDeMaquinaObligatoria(data as any)
         if (faltaDeMaquina) {
           setUbicacionError(faltaDeMaquina)
+          setSubmitting(false)
+          return
+        }
+        // `DEC-08` / `DEC-13` (ratificadas el 23-12-2026) · `RR-38`: el evento de un lote con
+        // planta incubadora opera en SU planta. Espejo en cliente: ni la planta elegida ni la que
+        // declara (o hereda de su máquina, `DEC-04`) una fila de `hatchery_params` pueden ser
+        // otra. Sin planta en el lote no hay nada que contrastar. Se corta sin petición; el
+        // servidor sigue siendo la autoridad final.
+        const faltaDePlanta = errorDePlantaDelLote({
+          lote: selectedLot,
+          plantaSeleccionada: selectedHatcheryId,
+          filas: data.hatchery_params as any,
+          maquinas: [...incubators, ...hatchers],
+        })
+        if (faltaDePlanta) {
+          setUbicacionError(faltaDePlanta)
           setSubmitting(false)
           return
         }
@@ -2210,6 +2234,8 @@ default: return (
  </div>
  )}
  {/* ── Farm or Hatchery selector (multi-company scoped) ── */}
+ {/* `DEC-08` / `DEC-13`: con lote de planta fijada, la planta del evento ES la del lote —
+     el selector queda deshabilitado mostrando esa planta. */}
  {isHatcheryStage ? (
  <div>
  <label className="block text-sm font-semibold text-slate-700 mb-1">{t('masters.hatcheries', 'Incubadora')}</label>
@@ -2236,6 +2262,7 @@ default: return (
  }}
  items={hatcheries}
  placeholder={t('operations.selectHatchery', 'Seleccionar incubadora...')}
+ disabled={plantaDelLote !== null}
 
  renderLabel={(h: any) => h.name}
  />

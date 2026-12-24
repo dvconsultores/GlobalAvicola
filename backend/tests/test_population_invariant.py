@@ -423,7 +423,9 @@ def test_ac14_sin_migracion_ni_rutas_nuevas():
     # SPEC 018 avanza la cabeza a h3c4d5e6f7a8 (desglose de no incubables y fosa en hatchery_openings).
     # SPEC 020 §6 avanza la cabeza a i4d5e6f7a8b9: columna feed_movements.phase_id y causa
     # compartida 'Desconocida'.
-    assert cabezas == ["i4d5e6f7a8b9"], cabezas
+    # `DEC-08` / `DEC-13` avanza la cabeza a j5e6f7a8b9c0: columna opcional `lots.hatchery_id`
+    # (la planta incubadora es la ubicación operativa del lote de incubadora).
+    assert cabezas == ["j5e6f7a8b9c0"], cabezas
     # y hay una ruta nueva de `GA-REM-003` · AC04 (`/api/v1/logout`), 211 → 212.
     # `R-197` · C2 añade `/api/v1/review/events/{event_id}/actions`, 212 → 213.
     # `R-218` · C2 añade `/api/v1/reports/lot/{lot_id}/weekly`, 213 → 214.

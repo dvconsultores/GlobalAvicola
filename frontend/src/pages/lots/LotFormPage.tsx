@@ -25,6 +25,9 @@ const schema = z.object({
  // (un lote de incubadora no siempre tiene granja); la UI lo exigía de más.
  farm_id: z.coerce.number().optional().nullable(),
  house_id: z.coerce.number().optional().nullable(),
+ // `DEC-08` / `DEC-13`: la planta incubadora es la ubicación operativa del lote de
+ // incubadora. Opcional por decisión ratificada: sin elección viaja `null` explícito.
+ hatchery_id: z.coerce.number().optional().nullable(),
  genetic_line_id: z.coerce.number().optional().nullable(),
  area_id: z.coerce.number().optional().nullable(),
  planned_close_date: z.string().optional().nullable(),
@@ -49,6 +52,8 @@ export default function LotFormPage() {
  const [lines, setLines] = useState<SelectOption[]>([])
  const [breeds, setBreeds] = useState<SelectOption[]>([])
  const [areas, setAreas] = useState<SelectOption[]>([])
+ // `DEC-08` / `DEC-13`: plantas incubadoras activas de la empresa para el lote de incubadora.
+ const [hatcheries, setHatcheries] = useState<SelectOption[]>([])
  const [loadingMasters, setLoadingMasters] = useState(true)
 
  const {
@@ -60,6 +65,10 @@ export default function LotFormPage() {
 
  const selectedFarmId = watch('farm_id')
  const selectedLineId = watch('genetic_line_id')
+ // `DEC-08` / `DEC-13`: solo el lote de incubadora tiene planta incubadora; los demás tipos
+ // no muestran el selector ni envían `hatchery_id`.
+ const selectedBirdType = watch('bird_type')
+ const esIncubadora = selectedBirdType === 'hatchery'
 
  // `AC-FE10` / `OD-06`. El lote queda fijado a una **versión concreta** de curva, y esa
  // versión es la activa de su línea en el momento del alta. Quien crea el lote debe verla
@@ -86,7 +95,7 @@ export default function LotFormPage() {
  useEffect(() => {
  const load = async () => {
  try {
- const [farmRes, houseRes, lineRes, breedRes, areaRes] = await Promise.allSettled([
+ const [farmRes, houseRes, lineRes, breedRes, areaRes, hatcheryRes] = await Promise.allSettled([
  api.get('/masters/farms?limit=100'),
  api.get('/masters/houses?limit=100'),
  api.get('/masters/genetic-lines?limit=100'),
@@ -94,11 +103,18 @@ export default function LotFormPage() {
  // `R-182`. Área es una referencia organizativa **de la empresa** (`Area` no cuelga
  // de `Farm`): la consulta ya viene acotada al inquilino del usuario.
  api.get('/masters/areas?limit=100'),
+ // `DEC-08` / `DEC-13`: plantas incubadoras de la empresa (el servidor solo acepta activas).
+ api.get('/masters/hatcheries?limit=100'),
  ])
  if (farmRes.status === 'fulfilled') setFarms(farmRes.value.data ?? [])
  if (houseRes.status === 'fulfilled') setHouses(houseRes.value.data ?? [])
  if (lineRes.status === 'fulfilled') setLines(lineRes.value.data ?? [])
  if (breedRes.status === 'fulfilled') setBreeds(breedRes.value.data ?? [])
+ // `DEC-13`: el selector ofrece solo plantas activas: una planta dada de baja no es
+ // una ubicación operativa válida para un lote nuevo.
+ if (hatcheryRes.status === 'fulfilled') {
+ setHatcheries((hatcheryRes.value.data ?? []).filter((h: any) => h.is_active !== false))
+ }
  // `GA-FE-07` · `OD-21`. El selector es **transaccional**: un área dada de baja
  // lógica no puede usarse para referencias nuevas. La administración de maestros
  // conserva su listado completo (aquí solo se filtra la selección del alta).
@@ -124,6 +140,11 @@ export default function LotFormPage() {
  bird_type: values.bird_type,
  farm_id: values.farm_id || null,
  house_id: values.house_id || null,
+ // `DEC-08` / `DEC-13`: la planta incubadora solo existe para el lote de incubadora; en
+ // cualquier otro tipo la clave ni siquiera viaja (el servidor la rechazaría con RR-39).
+ ...(values.bird_type === 'hatchery'
+ ? { hatchery_id: values.hatchery_id || null }
+ : {}),
  // `R-182`. La fecha **prevista** de cierre y el área viajaban capturadas pero se
  // perdían aquí en silencio: el alta respondía 201 y el aviso de «lote próximo a
  // cierre» no tenía contra qué medir. Sin valor, viaja `null` explícito.
@@ -210,11 +231,12 @@ export default function LotFormPage() {
  <Card className="mt-4">
  <CardHeader title={t('lots.locationInfo', 'Ubicación')} />
  <CardBody className="space-y-4">
- {/* Granja */}
+ {/* Granja — `DEC-13`: en el lote de incubadora la granja es opcional, la marca de
+ obligatorio no se muestra (el esquema ya la declara opcional). */}
  <div className="flex flex-col gap-1">
  <label className="text-sm font-semibold text-slate-700">
  {t('masters.farms', 'Granja')}
- <span className="text-red-500 ml-0.5" aria-hidden>*</span>
+ {!esIncubadora && <span className="text-red-500 ml-0.5" aria-hidden>*</span>}
  </label>
  <select
  className={selectClass}
@@ -226,6 +248,21 @@ export default function LotFormPage() {
  </select>
  {errors.farm_id && <p className="text-xs text-red-600">{et(errors.farm_id.message)}</p>}
  </div>
+
+ {/* Planta incubadora — `DEC-08` / `DEC-13`: ubicación operativa del lote de
+ incubadora. Opcional por decisión ratificada: sin elección el lote queda sin planta
+ (`null` explícito) y sigue siendo legible/asignable después. Solo para incubadora. */}
+ {esIncubadora && (
+ <div className="flex flex-col gap-1">
+ <label htmlFor="lot-hatchery" className="text-sm font-semibold text-slate-700">
+ {t('lots.hatchery', 'Planta incubadora')}
+ </label>
+ <select id="lot-hatchery" className={selectClass} disabled={loadingMasters} {...register('hatchery_id')}>
+ <option value="">{loadingMasters ? t('common.loading') : t('lots.noHatchery', 'Sin planta')}</option>
+ {hatcheries.map(h => <option key={h.id} value={h.id}>{h.name}</option>)}
+ </select>
+ </div>
+ )}
 
  {/* Galpón */}
  <div className="flex flex-col gap-1">

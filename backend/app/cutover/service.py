@@ -526,6 +526,13 @@ class CutoverService:
                                     ("genetic_line_id", "genetic_line_id"), ("breed_id", "breed_id")):
                 if getattr(lote, atributo) is None and refs.get(clave):
                     setattr(lote, atributo, refs[clave])
+            # `DEC-08` / `DEC-13`: la planta incubadora es la ubicación operativa del lote de
+            # incubadora. Se rellena **solo** si el lote no declaraba ninguna y la unidad del
+            # corte es incubadora: una planta ya declarada no se pisa nunca, y en las demás
+            # unidades el campo ni se mira (`RR-39` no admite planta en un lote que no lo es).
+            if (lote.hatchery_id is None and c.business_unit == "hatchery"
+                    and refs.get("hatchery_id")):
+                lote.hatchery_id = refs["hatchery_id"]
             if lote.start_date is None:
                 lote.start_date = _medianoche(_v(estado, c.lot_date_field))
             return lote, False
@@ -539,6 +546,10 @@ class CutoverService:
             company_id=batch.company_id, lot_code=ref, origin="MIGRATED", legacy_lot_code=ref,
             bird_type=BirdTypeEnum(c.bird_type), farm_id=refs.get("farm_id"), house_id=refs.get("house_id"),
             area_id=refs.get("area_id"), genetic_line_id=refs.get("genetic_line_id"), breed_id=refs.get("breed_id"),
+            # `DEC-08` / `DEC-13`: el lote migrado de incubadora nace con la planta ya resuelta de
+            # su apertura (`_maestros_incubadora` → `refs["hatchery_id"]`); en las demás unidades
+            # el campo queda nulo, porque la planta solo ubica lotes de incubadora.
+            hatchery_id=refs.get("hatchery_id") if c.business_unit == "hatchery" else None,
             sex=SexEnum(sexo) if sexo else None, hatchery_purpose=_v(estado, "generation") if c.business_unit == "hatchery" else None,
             start_date=_medianoche(_v(estado, c.lot_date_field)), status=LotStatus.ACTIVE, activation_type="normal",
             source_system=procedencia, source_reference=referencia,

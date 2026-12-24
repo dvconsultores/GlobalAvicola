@@ -312,6 +312,49 @@ export function errorDeMaquinaObligatoria(datos: {
     : 'operations.hatcherRequiredForTransfer'
 }
 
+// ============================================================
+// `DEC-08` / `DEC-13` (ratificadas el 23-12-2026) · `RR-38` — la planta del evento es la del lote
+// ============================================================
+
+/**
+ * `DEC-08` / `DEC-13` · `RR-38`: el evento de un lote con planta incubadora opera en **su** planta.
+ * Espejo de `_exigir_planta_del_evento_igual_a_la_del_lote` del servidor: cuando el lote declara
+ * `hatchery_id`, ni la planta elegida en el formulario ni la que declare una fila de
+ * `hatchery_params` pueden ser otra —la fila que omite su planta hereda la de su máquina
+ * (`DEC-04` · `RR-37`), que el llamador puede pasar en `maquinas` para derivarla igual que el
+ * servidor—. Sin planta en el lote no hay nada que contrastar (`null`): los lotes anteriores a la
+ * decisión y los tipos que no son de incubadora siguen como estaban.
+ *
+ * Devuelve la clave i18n del mensaje ratificado, o `null` si el envío puede viajar. Vive aparte de
+ * `validarObligatoriosDeOperacion` porque es otra decisión; el servidor sigue siendo la autoridad.
+ */
+export function errorDePlantaDelLote(datos: {
+  lote?: { hatchery_id?: number | null } | null
+  plantaSeleccionada?: number | null
+  filas?: any[] | null
+  /** Catálogos de máquinas (`incubators`+`hatchers`): planta que la máquina declara. */
+  maquinas?: Array<{ id?: number | string | null; hatchery_id?: number | null }> | null
+} | null | undefined): string | null {
+  const plantaDelLote = datos?.lote?.hatchery_id
+  if (!idDeclarado(plantaDelLote)) return null
+  const delLote = Number(plantaDelLote)
+  const plantaDeLaMaquina = (fila: any): unknown => {
+    const maquinas = datos?.maquinas || []
+    const buscar = (id: unknown) => maquinas.find((m) => idDeclarado(id) && Number(m?.id) === Number(id))
+    return buscar(fila?.incubator_id)?.hatchery_id ?? buscar(fila?.hatcher_id)?.hatchery_id
+  }
+  const plantas: unknown[] = [datos?.plantaSeleccionada]
+  for (const fila of datos?.filas || []) {
+    // La planta que la fila **efectivamente** tiene: la que declara o la de su máquina.
+    plantas.push(fila?.hatchery_id ?? plantaDeLaMaquina(fila))
+  }
+  for (const planta of plantas) {
+    if (!idDeclarado(planta)) continue
+    if (Number(planta) !== delLote) return 'operations.plantMismatchLot'
+  }
+  return null
+}
+
 /**
  * `RR-28`: ¿la inspección de granja trae algo sustantivo? Un valor numérico, una condición de cama,
  * notas, un equipo observado o una observación general. Los valores por defecto de la UI no cuentan.

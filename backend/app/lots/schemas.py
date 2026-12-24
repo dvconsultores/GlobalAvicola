@@ -13,6 +13,10 @@ class LotBase(BaseModel):
     company_id: Optional[int] = None
     farm_id: Optional[int] = None
     house_id: Optional[int] = None
+    #: `DEC-08` / `DEC-13`. La planta incubadora es la ubicación operativa del lote de
+    #: incubadora. Opcional: un lote de incubadora sigue pudiendo nacer sin planta, y los
+    #: lotes anteriores a la decisión la devuelven nula mientras no se les asigne una.
+    hatchery_id: Optional[int] = None
     genetic_line_id: Optional[int] = None
     # `GA-REM-037 AC07`. La **versión concreta** de la curva estándar, no solo la línea:
     # publicar una revisión no puede cambiar la referencia contra la que ya se juzgó a
@@ -64,6 +68,11 @@ class LotUpdate(BaseModel):
 
     farm_id: Optional[int] = None
     house_id: Optional[int] = None
+    #: `DEC-08` / `DEC-13` · `RR-39`. Asignar o cambiar la planta incubadora del lote. El
+    #: servicio exige la misma regla que en el alta: el lote ha de ser de incubadora y la
+    #: planta, de la empresa y activa. No existe todavía regla de bloqueo por eventos ya
+    #: registrados — la marca de lectura `hatchery_review_required` informa de esa revisión.
+    hatchery_id: Optional[int] = None
     genetic_line_id: Optional[int] = None
     breed_id: Optional[int] = None
     area_id: Optional[int] = None
@@ -92,6 +101,12 @@ class LotRead(LotBase):
 class LotDetailRead(LotRead):
     phases: list["LotPhaseRead"] = []
     opening_balance: Optional["OpeningBalanceRead"] = None
+    #: `DEC-08` / `DEC-13`. **Derivado, de solo lectura**: se calcula al leer el detalle y no
+    #: se guarda ni reescribe nada. Es cierto cuando los eventos operativos del lote —no
+    #: anulados ni revertidos— apuntan a **más de una** planta incubadora, o a alguna planta
+    #: distinta de la que declara el lote cuando ésta no es nula. En el listado vale `False`:
+    #: la marca es del detalle, que es donde se puede revisar la planta del lote.
+    hatchery_review_required: bool = False
 
 
 # ============================================================

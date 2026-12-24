@@ -50,7 +50,7 @@ from ..operations.validators import (
 )
 from ..operations.models import (
     OperationalEvent, EventType, EventStatus,
-    BirdMovement, FeedMovement, EggMovement,
+    BirdMovement, FeedMovement, EggMovement, HatcheryParams,
 )
 from . import models, schemas
 from ..masters.service import MasterService
@@ -322,6 +322,77 @@ class LotService:
         if fila[0] is False:
             raise BusinessRuleViolation("Raza inactiva", "BR-07")
 
+    async def _exigir_planta_del_lote(
+        self, hatchery_id: Optional[int], bird_type: Optional[Any]
+    ) -> None:
+        """`DEC-08` / `DEC-13` · `RR-39`: la planta incubadora solo ubica lotes de incubadora.
+
+        Dos reglas independientes, ambas antes de tocar la base:
+
+        (a) el lote ha de ser de la cadena de incubadora (`bird_type == "hatchery"`). La planta
+            es la **ubicación operativa** de ese lote; colgarla de una reproductora o de un
+            engorde sería declarar una ubicación que el dominio no sabe interpretar;
+        (b) la planta ha de ser de la **empresa efectiva** y estar **activa**, con el validador
+            canónico de catálogos: la ajena se comporta como inexistente (`BR-07`) y la propia
+            dada de baja lógica se denuncia con mensaje propio (`OD-21`).
+
+        No se añade ninguna obligación: un lote de incubadora sigue pudiendo crearse sin planta,
+        y con granja y galpón si así se declara.
+        """
+        if getattr(bird_type, "value", bird_type) != "hatchery":
+            raise BusinessRuleViolation(
+                "La planta solo puede asignarse a un lote de incubadora", "RR-39",
+            )
+        from ..masters.models import Hatchery
+        from ..tenancy import verificar_catalogo_de_empresa
+
+        await verificar_catalogo_de_empresa(
+            self.db, Hatchery, hatchery_id, self.company_id, "Planta",
+            exigir_activo=True)
+
+    async def hatchery_review_required(self, lot: Lot) -> bool:
+        """`DEC-08` / `DEC-13`. ¿Merece revisión la planta declarada por el lote?
+
+        Se **calcula al leer** y no se guarda en ninguna columna: el dato que lo provoca son
+        los eventos, que cambian sin que el lote cambie (y el paso 2 añadirá su propia regla
+        cuando la planta del evento contradiga la del lote, `RR-38`).
+
+        Es cierto en dos situaciones, ambas sobre los eventos **vigentes** del lote —los
+        anulados y los revertidos no describen la operación, como en `_suma_neta`:
+
+        - sus eventos apuntan a **más de una** planta incubadora distinta;
+        - o apuntan a alguna planta **distinta de la del lote**, cuando el lote declara una.
+
+        Un lote sin planta y con eventos en una sola planta no levanta la marca: no hay dos
+        datos que se contradigan. Sin eventos operativos, siempre `False`.
+
+        **Dónde vive la planta de un evento.** En `hatchery_params.hatchery_id`, la fila hija
+        del evento: `operational_events` no tiene columna de planta propia (su única
+        referencia de planta es la de sus parámetros de incubación, que desde `DEC-04`
+        declara la máquina y, con ella, la planta). El conjunto se lee de ahí ignorando los
+        `NULL`; si algún día el evento tuviera la suya, se une a este mismo conjunto.
+        """
+        plantas = set()
+        if lot is not None and lot.id is not None:
+            consulta = (
+                select(HatcheryParams.hatchery_id)
+                .join(OperationalEvent, HatcheryParams.event_id == OperationalEvent.id)
+                .where(
+                    OperationalEvent.lot_id == lot.id,
+                    HatcheryParams.hatchery_id.is_not(None),
+                    OperationalEvent.status.not_in(
+                        [EventStatus.CANCELLED, EventStatus.REVERSED]),
+                )
+                .distinct()
+            )
+            if self.company_id is not None:
+                consulta = consulta.where(OperationalEvent.company_id == self.company_id)
+            plantas = {fila for (fila,) in (await self.db.execute(consulta)).all()}
+        if len(plantas) > 1:
+            return True
+        declarada = getattr(lot, "hatchery_id", None)
+        return declarada is not None and any(p != declarada for p in plantas)
+
     async def _curva_del_lote(
         self, genetic_line_id: Optional[int], weight_curve_id: Optional[int]
     ) -> Optional[int]:
@@ -437,11 +508,21 @@ class LotService:
         await self._exigir_unidad_operativa(
             getattr(data.bird_type, "value", data.bird_type) if data.bird_type is not None else None)
 
+        # `DEC-08` / `DEC-13` · `RR-39`. La planta incubadora es la ubicación operativa del
+        # lote de incubadora: solo se admite en un lote de esa cadena y ha de ser de la
+        # empresa y estar activa. Va **antes** de `db.add`: una negativa no deja fila ni
+        # auditoría. Omitirla sigue siendo legítimo — nada de lo existente se vuelve
+        # obligatorio.
+        if getattr(data, "hatchery_id", None) is not None:
+            await self._exigir_planta_del_lote(data.hatchery_id, data.bird_type)
+
         lot = Lot(
             company_id=self.company_id,
             lot_code=data.lot_code,
             farm_id=data.farm_id,
             house_id=data.house_id,
+            # `DEC-08` / `DEC-13`. La planta declarada, ya validada arriba.
+            hatchery_id=getattr(data, "hatchery_id", None),
             genetic_line_id=data.genetic_line_id,
             weight_curve_id=weight_curve_id,
             area_id=getattr(data, "area_id", None),
@@ -543,6 +624,20 @@ class LotService:
         if (campos.get("breed_id") is not None
                 and campos["breed_id"] != lote_actual.breed_id):
             await self._exigir_raza_vigente(campos["breed_id"])
+
+        # `DEC-08` / `DEC-13` · `RR-39`. La planta incubadora es la ubicación operativa del
+        # lote de incubadora y su asignación por `PUT` es **referencia nueva**, con la misma
+        # semántica que el área, el galpón y la raza (`OD-21`): solo se valida cuando el
+        # valor enviado no es nulo y **cambia**; reenviar el mismo id o despejar a `null` no
+        # es referencia nueva (y `null` tampoco borra la planta, como no borra los demás
+        # campos ausentes). Sin esta guarda, un `PUT` con la planta de otra empresa o en un
+        # lote que no es de incubadora se persistía tal cual: el agujero de tenencia que el
+        # alta ya no tenía. Va **antes** de `master_service.update`, de modo que la negativa
+        # no deja mutación parcial ni auditoría de éxito.
+        if (campos.get("hatchery_id") is not None
+                and campos["hatchery_id"] != lote_actual.hatchery_id):
+            await self._exigir_planta_del_lote(
+                campos["hatchery_id"], lote_actual.bird_type)
         return await master_service.update(lot_id, data)
 
     async def close_lot(self, lot_id: int) -> dict:

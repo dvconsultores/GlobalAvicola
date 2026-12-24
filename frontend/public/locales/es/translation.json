@@ -1342,6 +1342,7 @@
     "eggCollectionQuantityRequired": "Registre la cantidad de al menos un tipo de huevo en la recolección",
     "incubatorRequiredForLoad": "Seleccione la incubadora de la planta para registrar la carga de incubación",
     "hatcherRequiredForTransfer": "Seleccione la nacedora de la planta para registrar la transferencia a nacedora",
+    "plantMismatchLot": "La planta del evento no coincide con la planta del lote",
     "derivedWeek": "Semana {{n}}",
     "derivedWeekPending": "Se calcula al elegir el lote y la fecha",
     "derivedPhase": "Fase: {{name}}",
@@ -1432,7 +1433,12 @@
     "selectArea": "Seleccionar área...",
     "area": "Área",
     "phaseNotFound": "No se encontró la fase de producción",
-    "codeMin": "Mínimo 2 caracteres"
+    "codeMin": "Mínimo 2 caracteres",
+    "hatchery": "Planta incubadora",
+    "noHatchery": "Sin planta",
+    "assignHatchery": "Asignar planta",
+    "hatcheryAssigned": "Planta incubadora asignada",
+    "hatcheryReview": "Revisar la planta: el lote tiene eventos en otra planta"
   },
   "phases": {
     "rearing": "Fase Cría",

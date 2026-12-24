@@ -283,6 +283,12 @@ class Lot(Base):
     company_id: Mapped[Optional[int]] = mapped_column(Integer, ForeignKey("companies.id"), nullable=True, index=True)
     farm_id: Mapped[Optional[int]] = mapped_column(Integer, ForeignKey("farms.id"), nullable=True)
     house_id: Mapped[Optional[int]] = mapped_column(Integer, ForeignKey("houses.id"), nullable=True)
+    #: `DEC-08` / `DEC-13`. La **planta incubadora** es la ubicación operativa del lote de
+    #: incubadora —no una granja ni un galpón, que se inventarían para poder declararla—.
+    #: Nula a propósito: los lotes anteriores a esta decisión quedan sin planta y siguen
+    #: siendo legibles; `RR-39` impide asignarla a un lote de otra cadena.
+    hatchery_id: Mapped[Optional[int]] = mapped_column(
+        Integer, ForeignKey("hatcheries.id"), nullable=True, index=True)
     genetic_line_id: Mapped[Optional[int]] = mapped_column(Integer, ForeignKey("genetic_lines.id"), nullable=True)
     breed_id: Mapped[Optional[int]] = mapped_column(Integer, ForeignKey("breeds.id"), nullable=True)
     #: `GA-REM-037` / `OD-06`. La **versión concreta** de curva con la que se evalúa este

@@ -98,6 +98,11 @@ export interface Lot {
   status: LotStatus
   farm_id?: number
   house_id?: number
+  // `DEC-08` / `DEC-13`: la planta incubadora es la ubicación operativa del lote de incubadora
+  // (opcional; los lotes anteriores a la decisión siguen legibles sin ella).
+  hatchery_id?: number | null
+  /** `DEC-08` / `DEC-13`: el lote tiene eventos en más de una planta (o en otra que la suya). */
+  hatchery_review_required?: boolean
   start_date: string
   end_date?: string
   genetic_line_id?: number

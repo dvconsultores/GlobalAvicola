@@ -177,6 +177,59 @@ class OperationsService:
         consulta = self._acotar_a_empresa(select(Lot.bird_type).where(Lot.id == lot_id), Lot.company_id)
         return (await self.db.execute(consulta)).scalar_one_or_none()
 
+    async def _planta_del_lote(self, lot_id: int | None) -> int | None:
+        """`DEC-08` / `DEC-13`: la planta incubadora que declara el lote de la empresa efectiva.
+
+        Mismo acotado que `_tipo_de_lote`: un lote ajeno —o sin empresa efectiva— **no existe**
+        para quien pregunta (`BR-07`, que ya denuncia `validate_lot_active`). `None` cubre los dos
+        casos legítimos —sin lote y lote sin planta— y en ambos `RR-38` no aplica y `BR-08` sigue
+        estricto: desde `DEC-08` la planta es opcional y los lotes anteriores no la tienen.
+        """
+        if lot_id is None:
+            return None
+        from ..masters.models import Lot
+
+        consulta = self._acotar_a_empresa(
+            select(Lot.hatchery_id).where(Lot.id == lot_id), Lot.company_id)
+        return (await self.db.execute(consulta)).scalar_one_or_none()
+
+    async def _planta_efectiva_de_la_fila(self, fila) -> int | None:
+        """`DEC-08` / `DEC-13` · `RR-38`: la planta que **efectivamente** tiene una fila de
+        `hatchery_params`.
+
+        Es la que la fila informa (`hatchery_id`) o, si la omite, la que declara su máquina
+        (`DEC-04` · `RR-37`): la misma derivación que el alta persiste, de modo que la regla mire
+        el dato que se va a guardar y no solo el que viajó en el cuerpo. `None` cuando ni una ni
+        otra la determinan.
+        """
+        declarada = getattr(fila, "hatchery_id", None)
+        if declarada is not None:
+            return declarada
+        return await self._planta_de_la_maquina(
+            getattr(fila, "incubator_id", None), getattr(fila, "hatcher_id", None))
+
+    async def _exigir_planta_del_evento_igual_a_la_del_lote(
+        self, filas, planta_del_lote: int | None,
+    ) -> None:
+        """`DEC-08` / `DEC-13` · `RR-38`: el evento de un lote con planta opera en **su** planta.
+
+        La planta es la ubicación operativa del lote de incubadora: un evento suyo cuyas filas de
+        `hatchery_params` apuntan a otra planta se contradice con el lote y se rechaza **antes**
+        de escribir nada. Sin planta en el lote no hay nada que contrastar: la regla no aplica y
+        todo sigue como estaba.
+
+        Se evalúa después de `BR-07` (catálogos y tenencia de la planta y de la máquina, que
+        ganan) y de `RR-37` (la máquina obligatoria de la fila, que se denuncia antes): con la
+        máquina ya verificada, la planta derivada de ella es un dato de la empresa.
+        """
+        if planta_del_lote is None:
+            return
+        for fila in filas or []:
+            planta = await self._planta_efectiva_de_la_fila(fila)
+            if planta is not None and planta != planta_del_lote:
+                raise BusinessRuleViolation(
+                    "La planta del evento no coincide con la planta del lote", "RR-38")
+
     async def _cadena_y_codigo_del_lote(self, lot_id: int | None):
         """`Lot.bird_type` y `Lot.lot_code` del lote de la empresa efectiva (`BR-23`).
 
@@ -409,6 +462,9 @@ class OperationsService:
                 datos_fm["week_number"] = semana_derivada
             datos_fm["phase_id"] = fase_derivada
             self.db.add(models.FeedMovement(event_id=event.id, **datos_fm))
+        # `DEC-08` / `DEC-13`: la planta del lote, para la herencia de la fila que no declara
+        # planta ni la deriva de su máquina. Solo se lee si hay filas que persistir.
+        planta_del_lote = (await self._planta_del_lote(data.lot_id)) if data.hatchery_params else None
         for hp in data.hatchery_params:
             datos_hp = hp.model_dump()
             if datos_hp.get("hatchery_id") is None:
@@ -416,6 +472,11 @@ class OperationsService:
                 # máquina. No se inventa ninguna planta «no identificada».
                 datos_hp["hatchery_id"] = await self._planta_de_la_maquina(
                     datos_hp.get("incubator_id"), datos_hp.get("hatcher_id"))
+            if datos_hp.get("hatchery_id") is None and planta_del_lote is not None:
+                # `DEC-08` / `DEC-13` · `RR-38`: la fila que no declara planta ni la deriva de su
+                # máquina opera en la planta del lote. Solo rellena el hueco: una planta ya
+                # informada o derivada nunca se pisa.
+                datos_hp["hatchery_id"] = planta_del_lote
             self.db.add(models.HatcheryParams(event_id=event.id, **datos_hp))
         for ins in data.inspection_details:
             self.db.add(models.InspectionDetail(event_id=event.id, **ins.model_dump()))
@@ -1021,8 +1082,15 @@ class OperationsService:
                 self.db, self.company_id,
                 hatchery_id=hp.hatchery_id, incubator_id=hp.incubator_id, hatcher_id=hp.hatcher_id,
             )
-        # BR-08: Movements require farm/house when applicable
-        await validate_farm_house(data.event_type.value if hasattr(data.event_type, 'value') else str(data.event_type), data.farm_id, data.house_id)
+        # `DEC-08` / `DEC-13`: la planta incubadora que declara el lote del evento, si la hay. Se
+        # lee una sola vez y gobierna dos cosas de este mismo método: el relajo de `BR-08` en los
+        # eventos de incubadora y el conflicto `RR-38`.
+        planta_del_lote = await self._planta_del_lote(data.lot_id)
+        # BR-08: Movements require farm/house when applicable. La planta del lote exime de granja y
+        # galpón solo en `egg_reception_hatchery` y `chick_dispatch` (`DEC-08` / `DEC-13`).
+        await validate_farm_house(
+            data.event_type.value if hasattr(data.event_type, 'value') else str(data.event_type),
+            data.farm_id, data.house_id, lote_con_planta=planta_del_lote is not None)
         # BR-19: Date not in closed period
         await validate_period_open(self.db, data.event_date)
         # `BR-10`/`BR-11`: un documento SAP no se duplica — **salvo en la recepción de aves**.
@@ -1099,6 +1167,10 @@ class OperationsService:
         validate_minimos_de_incubadora(event_type, data.egg_movements, data.hatchery_params,
                                        data.inspection_details, data.observations)
         await validate_equipos_de_incubacion(self.db, data.hatchery_params)
+        # `DEC-08` / `DEC-13` · `RR-38`: la planta del evento es la del lote. Va aquí —con `BR-07`,
+        # `RR-37` y los equipos ya verificados— y antes de cualquier `db.add`: una negativa no deja
+        # evento ni hijos. Editar un evento histórico no lo reevalúa (no es retroactivo).
+        await self._exigir_planta_del_evento_igual_a_la_del_lote(data.hatchery_params, planta_del_lote)
         # `GA-REM-005-C` (`R-170`) + `GA-REM-021-C` (`B13`): una sola contabilidad de nacimientos (`BR-21`).
         validate_birth_registration(event_type, cadena_del_lote, data.chicks_healthy, data.chicks_weak,
                                     [(bm.sex, bm.quantity) for bm in data.bird_movements])
@@ -1408,7 +1480,18 @@ class OperationsService:
         tipo = event.event_type
         tipo_txt = tipo.value if hasattr(tipo, "value") else str(tipo)
         if "farm_id" in cambios or "house_id" in cambios:
-            await validate_farm_house(tipo_txt, cand["farm_id"], cand["house_id"])
+            # `DEC-08` / `DEC-13`: el relajo de `BR-08` mira la planta del lote **candidato**, que
+            # es el que tendrá el evento tras la edición (y el único que existe si no cambia).
+            await validate_farm_house(
+                tipo_txt, cand["farm_id"], cand["house_id"],
+                lote_con_planta=(await self._planta_del_lote(lote_destino)) is not None)
+        # `DEC-08` / `DEC-13` · `RR-38`: reasignar el evento a un lote de **otra** planta choca con
+        # las filas de `hatchery_params` ya persistidas —el contrato de `PUT` no las transporta—.
+        # Solo cuando el lote cambia de verdad: un evento histórico con filas en otra planta sigue
+        # editándose en sus demás campos (la regla no es retroactiva).
+        if "lot_id" in cambios and lote_destino != event.lot_id:
+            await self._exigir_planta_del_evento_igual_a_la_del_lote(
+                event.hatchery_params, await self._planta_del_lote(lote_destino))
         if "event_date" in cambios:
             if lote_destino is not None:
                 await validate_event_date(self.db, lote_destino, cand["event_date"])

@@ -1342,6 +1342,7 @@
     "eggCollectionQuantityRequired": "Register the quantity of at least one egg type in the collection",
     "incubatorRequiredForLoad": "Select the incubator of the plant to register the incubation load",
     "hatcherRequiredForTransfer": "Select the hatcher of the plant to register the transfer to hatcher",
+    "plantMismatchLot": "The event's plant does not match the plant of the lot",
     "derivedWeek": "Week {{n}}",
     "derivedWeekPending": "Calculated once the lot and the date are chosen",
     "derivedPhase": "Phase: {{name}}",
@@ -1432,7 +1433,12 @@
     "selectArea": "Select area...",
     "area": "Area",
     "phaseNotFound": "Production phase not found",
-    "codeMin": "At least 2 characters"
+    "codeMin": "At least 2 characters",
+    "hatchery": "Hatchery plant",
+    "noHatchery": "No plant",
+    "assignHatchery": "Assign plant",
+    "hatcheryAssigned": "Hatchery plant assigned",
+    "hatcheryReview": "Review the plant: the lot has events in another plant"
   },
   "phases": {
     "rearing": "Rearing Phase",

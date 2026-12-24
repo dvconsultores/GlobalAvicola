@@ -40,6 +40,11 @@ export default function LotDetailPage() {
  const [phases, setPhases] = useState<any[]>([])
  // `R-191`: fases maestras (`masters/productive-phases`) para resolver el id por código.
  const [masterPhases, setMasterPhases] = useState<any[]>([])
+ // `DEC-08` / `DEC-13`: catálogo de plantas para nombrar la planta del lote (y para asignarla).
+ const [hatcheries, setHatcheries] = useState<any[]>([])
+ // `DEC-08` / `DEC-13`: planta elegida en el control «Asignar planta» y estado del envío.
+ const [hatcheryAsignar, setHatcheryAsignar] = useState('')
+ const [asignandoPlanta, setAsignandoPlanta] = useState(false)
  const [loading, setLoading] = useState(true)
  const [closeResult, setCloseResult] = useState<any>(null)
  const [closing, setClosing] = useState(false)
@@ -65,7 +70,7 @@ export default function LotDetailPage() {
  // `R-212` · AC-01: no se piden KPIs de reportes sin `reports:read` (el
  // servidor deniega; la UI deja de emitir la petición).
  const omitido = Promise.resolve({ data: null } as any)
- const [kpiRes, evtRes, phaseRes, ipeRes, uniformRes, alertsRes, mastersRes, semanalRes] = await Promise.allSettled([
+ const [kpiRes, evtRes, phaseRes, ipeRes, uniformRes, alertsRes, mastersRes, semanalRes, hatcheriesRes] = await Promise.allSettled([
  puedeReportes ? api.get(`/reports/kpis?lot_id=${id}`) : omitido,
  api.get(`/operations?lot_id=${id}&limit=50`),
  api.get(`/lots/${id}/phases`),
@@ -74,6 +79,9 @@ export default function LotDetailPage() {
  api.get(`/operations/alerts?lot_id=${id}&is_resolved=false&limit=20`),
  api.get('/masters/productive-phases'),
  puedeReportes ? api.get(`/reports/lot/${id}/weekly`) : omitido,
+ // `DEC-08` / `DEC-13`: nombre de la planta incubadora del lote (y catálogo del control
+ // «Asignar planta»); el catálogo viene acotado a la empresa del usuario.
+ api.get('/masters/hatcheries?limit=100'),
  ])
  if (kpiRes.status === 'fulfilled') setKpis(kpiRes.value.data)
  if (evtRes.status === 'fulfilled') setEvents(evtRes.value.data || [])
@@ -83,6 +91,7 @@ export default function LotDetailPage() {
  if (alertsRes.status === 'fulfilled') setLotAlerts(alertsRes.value.data || [])
  if (mastersRes.status === 'fulfilled') setMasterPhases(mastersRes.value.data || [])
  if (semanalRes.status === 'fulfilled') setSemanal(semanalRes.value.data?.weeks || [])
+ if (hatcheriesRes.status === 'fulfilled') setHatcheries(hatcheriesRes.value.data || [])
  } catch (err) {
  console.error(err)
  } finally {
@@ -166,6 +175,32 @@ export default function LotDetailPage() {
  toast.error(getErrorMessage(err, t('lots.transitionError', 'Error al transicionar fase')))
  } finally {
  setTransitioning(false)
+ }
+ }
+
+ // `DEC-08` / `DEC-13`: la planta incubadora del lote es su ubicación operativa. Un lote
+ // anterior a la decisión (sin planta) sigue legible y se le asigna la planta aquí, con
+ // `PUT /lots/{id}`; los errores del servidor (`RR-39`/`BR-07`) se muestran con el mismo
+ // mecanismo de la página (toast + `getErrorMessage`).
+ const nombreDePlanta = (hatcheryId: number | string): string => {
+ const planta = hatcheries.find((h: any) => Number(h.id) === Number(hatcheryId))
+ return planta?.name ?? String(hatcheryId)
+ }
+
+ const handleAsignarPlanta = async () => {
+ if (!hatcheryAsignar) return
+ setAsignandoPlanta(true)
+ try {
+ await api.put(`/lots/${id}`, { hatchery_id: Number(hatcheryAsignar) })
+ toast.success(t('lots.hatcheryAssigned', 'Planta incubadora asignada'))
+ // La verdad del detalle es del servidor: se relee el lote en lugar de suponerlo.
+ const { data } = await api.get(`/lots/${id}`)
+ setLot(data || null)
+ setHatcheryAsignar('')
+ } catch (err: any) {
+ toast.error(getErrorMessage(err, t('errors.saveFailed', 'Error al guardar')))
+ } finally {
+ setAsignandoPlanta(false)
  }
  }
 
@@ -370,7 +405,60 @@ export default function LotDetailPage() {
  {/* `F3` · AC-S1-I01: nombres del contrato (`farm_name`/`house_name`), no ids. */}
  <div className="flex justify-between"><dt className="text-slate-500">{etiquetaGranja(t, lot, 'lots.farm')}</dt><dd>{lot.farm_name ?? lot.farm_id ?? '—'}</dd></div>
  <div className="flex justify-between"><dt className="text-slate-500">{etiquetaGalpon(t, lot, 'lots.house')}</dt><dd>{lot.house_name ?? lot.house_id ?? '—'}</dd></div>
+ {/* `DEC-08` / `DEC-13`: la planta incubadora es la ubicación operativa del lote de
+ incubadora. Sin nombre resoluble se muestra el id (último recurso, nunca en blanco). */}
+ {lot.hatchery_id != null && (
+ <div className="flex justify-between">
+ <dt className="text-slate-500">{t('lots.hatchery', 'Planta incubadora')}</dt>
+ <dd>{nombreDePlanta(lot.hatchery_id)}</dd>
+ </div>
+ )}
  </dl>
+
+ {/* `DEC-08` / `DEC-13`: el lote tiene eventos en otra planta — se advierte, no se oculta. */}
+ {lot.hatchery_review_required && (
+ <div className="mt-3 flex items-start gap-2 rounded-lg bg-amber-50 border border-amber-200 px-3 py-2">
+ <AlertTriangle size={16} className="text-amber-500 shrink-0 mt-0.5" />
+ <p className="text-xs text-amber-800 leading-snug">
+ {t('lots.hatcheryReview', 'Revisar la planta: el lote tiene eventos en otra planta')}
+ </p>
+ </div>
+ )}
+
+ {/* `DEC-08` / `DEC-13`: un lote de incubadora sin planta (anterior a la decisión) se
+ puede asignar aquí, con `PUT /lots/{id}`. Sin permiso de edición de lotes —o con la
+ planta ya asignada— el control no se muestra. */}
+ {birdType === 'hatchery' && lot.hatchery_id == null && can({ permission: 'lots:update' }) && (
+ <div className="mt-3 flex flex-col gap-2">
+ <label htmlFor="lot-hatchery-assign" className="text-sm font-semibold text-slate-700">
+ {t('lots.hatchery', 'Planta incubadora')}
+ </label>
+ <div className="flex items-center gap-2">
+ <select
+ id="lot-hatchery-assign"
+ className="flex-1 h-10 px-3 border border-slate-300 rounded-lg text-sm text-slate-900 bg-white focus:outline-none focus:ring-2 focus:ring-blue-200 focus:border-[#5a9bba]"
+ value={hatcheryAsignar}
+ onChange={e => setHatcheryAsignar(e.target.value)}
+ >
+ <option value="">{t('lots.noHatchery', 'Sin planta')}</option>
+ {/* Solo plantas activas: el servidor rechaza una planta dada de baja (BR-07). */}
+ {hatcheries
+ .filter((h: any) => h.is_active !== false)
+ .map((h: any) => (
+ <option key={h.id} value={h.id}>{h.name}</option>
+ ))}
+ </select>
+ <Button
+ size="sm"
+ onClick={handleAsignarPlanta}
+ loading={asignandoPlanta}
+ disabled={!hatcheryAsignar}
+ >
+ {t('lots.assignHatchery', 'Asignar planta')}
+ </Button>
+ </div>
+ </div>
+ )}
  </div>
 
  {/* KPIs */}

@@ -2,9 +2,10 @@
 
 Fija el comportamiento **vigente**, sin cambiar reglas:
 
-* X-04: un lote de incubadora sin granja ni galpón no puede registrar recepción ni despacho
-  (`BR-08`), venga de carga inicial o de alta manual. Espera `DEC-08`: si la propietaria la
-  ratifica, estas pruebas cambian con la regla.
+* X-04: un lote de incubadora **sin planta** ni granja ni galpón no puede registrar recepción ni
+  despacho (`BR-08`), venga de carga inicial o de alta manual. `DEC-08` / `DEC-13` (ratificadas el
+  23-12-2026) hacen de la planta incubadora la ubicación operativa del lote de incubadora: el lote
+  migrado nace con `lots.hatchery_id` de su apertura y, con planta, `BR-08` no exige granja.
 * Adjuntos: quién puede subirlos y descargarlos, y que otra empresa no llegue a ellos.
 * Revisión: todo rol real que revisa puede además leer la pantalla y el detalle (X-06).
 """
@@ -64,16 +65,28 @@ def _despacho(lot_id: int) -> dict:
 
 
 @pytest.mark.asyncio
-async def test_x04_el_lote_de_carga_inicial_no_registra_recepcion_ni_despacho(
+async def test_x04_el_lote_de_carga_inicial_con_planta_registra_recepcion_y_despacho_sin_granja(
         http_client, auth_headers, seeded_ids):
+    """`DEC-08` / `DEC-13`: el lote migrado de incubadora opera con su planta, sin granja ni galpón.
+
+    El cutover rellena `lots.hatchery_id` con la planta de la apertura, y para un lote con planta
+    `BR-08` no exige granja ni galpón en `egg_reception_hatchery` ni en `chick_dispatch`: la planta
+    es la ubicación. `X-04` se conserva para el lote **sin** planta (ver la prueba siguiente).
+    """
     await preparar(seeded_ids)
     lote = await _lote_de_carga_inicial(http_client, auth_headers, seeded_ids, "HS1-X04-CARGA")
     assert await _ubicacion(lote) == (None, None)
+    async with database.async_session() as s:
+        assert (await s.execute(
+            select(Lot.hatchery_id).where(Lot.id == lote))).scalar_one() is not None, (
+            "el cutover deja la planta de la apertura en el lote")
 
-    for cuerpo in (_recepcion(lote), _despacho(lote)):
-        r = await http_client.post("/api/v1/operations", headers=auth_headers, json=cuerpo)
-        assert r.status_code == 400, r.text
-        assert "requiere una granja asignada" in r.text, r.text
+    r = await http_client.post("/api/v1/operations", headers=auth_headers, json=_recepcion(lote))
+    assert r.status_code == 201, r.text
+
+    r = await http_client.post("/api/v1/operations", headers=auth_headers, json=_despacho(lote))
+    assert "requiere una granja asignada" not in r.text, r.text
+    assert r.status_code in (201, 400), r.text
 
 
 @pytest.mark.asyncio

@@ -74,6 +74,11 @@ async def get_lot(
     ob = await service.get_opening_balance(lot_id)
     if ob:
         result.opening_balance = schemas.OpeningBalanceRead.model_validate(ob)
+    # `DEC-08` / `DEC-13`. La marca de revisión de la planta es **derivada** —se calcula
+    # sobre los eventos vigentes del lote, no se guarda— y solo se rellena en el detalle,
+    # que es donde se revisa la planta del lote. El listado la deja en su valor por defecto
+    # (`False`) y las demás respuestas no cambian de contrato.
+    result.hatchery_review_required = await service.hatchery_review_required(lot)
     return result
 
 

@@ -1,0 +1,23 @@
+     52|     }, 4000))
+     53|   }, [])
+ ❯ listOnTimeout node:internal/timers:605:17
+ ❯ processTimers node:internal/timers:541:7
+
+This error originated in "src/pages/operations/__tests__/r190.locationEventsHouse.test.tsx" test file. It doesn't mean the error was thrown inside the file itself, but while it was running.
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯
+
+
+ Test Files  143 passed (143)
+      Tests  942 passed | 1 skipped (943)
+     Errors  1 error
+   Start at  18:57:59
+   Duration  141.86s (transform 5.79s, setup 11.56s, import 70.38s, tests 115.95s, environment 183.67s)
+
+--- tsc
+tsc rc=0
+--- build
+[33m[INEFFECTIVE_DYNAMIC_IMPORT] [0msrc/stores/company.store.ts is dynamically imported by src/stores/auth.store.ts but also statically imported by src/components/layout/Header.tsx, src/pages/admin/UnitAccessPage.tsx, src/pages/dashboard/DashboardPage.tsx, src/pages/operations/ProcessStagePage.tsx, src/pages/sap/SapManagerPage.tsx, ..., dynamic import will not move module into another chunk.
+
+✓ built in 1.84s
+build rc=0
+--- 2.ª corrida completa (limpia, sin errores): Test Files 143 passed (143) · Tests 942 passed | 1 skipped (943)

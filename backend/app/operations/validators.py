@@ -1492,10 +1492,28 @@ async def validate_period_open(db: AsyncSession, event_date) -> None:
         )
 
 
-async def validate_farm_house(event_type: str, farm_id: int | None, house_id: int | None) -> None:
-    """F-03 / BR-08: Movements require farm/house when applicable."""
+#: `DEC-08` / `DEC-13` · `RR-38`: los dos eventos de incubadora cuya ubicación operativa es la
+#: **planta** del lote y no una granja ni un galpón. Un lote de incubadora con planta no tiene
+#: por qué inventarse una granja para poder recibir huevos o despachar pollitos.
+EVENTOS_UBICADOS_POR_LA_PLANTA_DEL_LOTE = frozenset({"egg_reception_hatchery", "chick_dispatch"})
+
+
+async def validate_farm_house(event_type: str, farm_id: int | None, house_id: int | None,
+                              lote_con_planta: bool = False) -> None:
+    """F-03 / BR-08: Movements require farm/house when applicable.
+
+    `lote_con_planta` (`DEC-08` / `DEC-13`, opcional y con valor por omisión) declara que el lote
+    del evento tiene **planta incubadora** declarada: en la recepción de huevos en incubadora y
+    en el despacho de pollitos —`EVENTOS_UBICADOS_POR_LA_PLANTA_DEL_LOTE`— la planta **es** la
+    ubicación operativa y no se exige granja ni galpón. Si se informan, se aceptan tal cual.
+    Los demás eventos y los lotes sin planta conservan la regla estricta, con los mismos
+    mensajes.
+    """
     # Hatchery inspections are machine-scoped and can be recorded without lot/farm/house.
     if event_type == "hatchery_inspection":
+        return
+
+    if lote_con_planta and event_type in EVENTOS_UBICADOS_POR_LA_PLANTA_DEL_LOTE:
         return
 
     location_events = {
