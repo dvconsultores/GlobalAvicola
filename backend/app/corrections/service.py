@@ -245,7 +245,7 @@ class CorrectionService:
             await validate_retiro_de_entrada(self.db, event, -delta, "Corregir la cantidad")
 
     async def _corregir_submovimiento(self, event, data: schemas.CorrectionCreate, operaciones) -> tuple[str | None, str | None]:
-        """Aplica la corrección a una fila de `bird_movements` / `feed_movements`.
+        """Aplica la corrección a una fila de `bird_movements` / `feed_movements` / `egg_movements`.
 
         `S1-CORR-01` · `spec 015 §3`. Sin migración: la fila destino viaja en el propio
         `field_name` (`bird_movements[<id>].<campo>`), que es lo que queda en el
@@ -255,14 +255,32 @@ class CorrectionService:
         Revalidación (`§3`): una salida de aves se mide por el **delta** — el saldo del lote
         ya incluye la salida de este evento, así que subir la cantidad no puede volver a
         consumir lo que ya consumió (`BR-01`).
+
+        `DEC-02` (fase 1): la **cantidad** de las filas de huevo (`egg_movements[<id>].quantity`)
+        se corrige solo en la recolección de huevos —`RR-43` levanta `GA-REM-005` / `OD-19 §18`
+        únicamente para ese caso, y solo mientras el evento no esté aprobado
+        (`ESTADOS_CORREGIBLES`)— y nunca deja el saldo fértil del lote en negativo (`BR-02`).
+        El orden de las guardas es: `RR-43` (tipo de evento) → fila y campo válidos (`400`) →
+        conversión del valor (`400`) → saldo.
         """
         tabla, fila_id, campo = _parsear_submovimiento(data.field_name)
+        if tabla == "egg_movements" and event.event_type != EventType.EGG_COLLECTION:
+            # `DEC-02` (fase 1) · `RR-43`: la cantidad de una fila de huevos solo se corrige en
+            # la recolección de huevos. `GA-REM-005` / `OD-19 §18` sigue vigente para el resto
+            # (despacho, recepción en incubadora…), que ya no son una puerta trasera del saldo.
+            # La regla depende solo del tipo de evento, no de que la fila exista: se evalúa
+            # antes de buscar la fila.
+            from ..operations.validators import BusinessRuleViolation
+
+            raise BusinessRuleViolation(
+                "La corrección de la cantidad de huevos solo se admite en la recolección de huevos",
+                "RR-43",
+            )
         es_recepcion_breeder = (
             event.event_type == EventType.BIRD_RECEPTION
             and await _es_lote_breeder(operaciones, event.lot_id)
         )
-        filas = event.bird_movements if tabla == "bird_movements" else event.feed_movements
-        fila = next((f for f in filas if f.id == fila_id), None)
+        fila = next((f for f in _filas_de(event, tabla) if f.id == fila_id), None)
         if (fila is None
                 or campo not in _submov_corregibles(event, tabla)):
             raise HTTPException(
@@ -279,12 +297,37 @@ class CorrectionService:
                 detail=("La cantidad recibida de un lote de reproductoras no se corrige aislada "
                         "(cuadre de recepción); edite el registro completo."),
             )
-
         valor = _convertir_valor_de_fila(data.field_name, campo, data.corrected_value)
         valor_previo = getattr(fila, campo, None)
 
         if tabla == "bird_movements" and campo == "quantity" and event.lot_id is not None:
             await self._revalidar_cantidad_de_aves(event, fila, valor, operaciones)
+
+        if (tabla == "egg_movements" and campo == "quantity"
+                and getattr(fila, "egg_type", None) == "fertile"
+                and event.lot_id is not None
+                and valor is not None and valor < (valor_previo or 0)):
+            # `DEC-02` (fase 1) · `BR-02`: bajar la fila fértil no puede dejar el saldo de
+            # huevos del lote en negativo — `get_egg_balance` ya incluye esta fila, así que lo
+            # que se descuenta es la bajada. Subir, o mover cualquier fila no fértil (que no es
+            # disponibilidad: `GA-REM-005-F`), no se evalúa contra el saldo. Se comprueba antes
+            # de escribir: un rechazo no deja rastro en la fila.
+            from ..operations.validators import (
+                BusinessRuleViolation,
+                bloquear_saldo_del_lote,
+                get_egg_balance,
+            )
+
+            await bloquear_saldo_del_lote(self.db, event.lot_id)
+            saldo = await get_egg_balance(self.db, event.lot_id)
+            bajada = (valor_previo or 0) - valor
+            if saldo - bajada < 0:
+                raise BusinessRuleViolation(
+                    f"La cantidad corregida ({valor}) deja el saldo de huevos del lote en "
+                    "negativo: ya hay despachos que dependen de estos huevos "
+                    f"(saldo actual {saldo})",
+                    "BR-02",
+                )
 
         if (tabla == "bird_movements" and campo == "avg_weight"
                 and event.event_type == EventType.WEIGHT_RECORDING):
@@ -384,6 +427,22 @@ class CorrectionService:
                     "row_label": None,
                     "value_type": "decimal",
                 })
+        if event.event_type == EventType.EGG_COLLECTION:
+            # `DEC-02` (fase 1) · `RR-43`: la recolección de huevos ofrece la cantidad de cada
+            # una de sus filas (`egg_movements[<id>].quantity`), con el tipo de huevo como
+            # etiqueta de fila. Otro tipo de evento **no** lista filas de huevos: allí la
+            # corrección de su cantidad se rechaza igual que antes de `DEC-02`
+            # (`GA-REM-005` / `OD-19 §18`).
+            for em in event.egg_movements:
+                for campo in sorted(_submov_corregibles(event, "egg_movements")):
+                    campos.append({
+                        "field_name": f"egg_movements[{em.id}].{campo}",
+                        "label_key": f"corrections.fields.egg_movements.{campo}",
+                        "current_value": None if getattr(em, campo) is None else str(getattr(em, campo)),
+                        "row_id": em.id,
+                        "row_label": em.egg_type,
+                        "value_type": "integer",
+                    })
         return campos
 
     async def get_corrections_for_event(self, event_id: int) -> list[models.CorrectionLog]:
@@ -502,9 +561,15 @@ def campos_corregibles() -> set[str]:
 
 #: `S1-CORR-01` · `spec 015 §3`: campos corregibles de un **submovimiento**. La clave es la
 #: tabla; el campo corregido se guarda en el `CorrectionLog` como `<tabla>[<id>].<campo>`.
+#:
+#: `DEC-02` (fase 1): las filas de huevo (`egg_movements`) admiten **solo** su cantidad, y solo
+#: en la recolección de huevos (`RR-43`). Es la excepción acotada a `GA-REM-005` / `OD-19 §18`
+#: para la cantidad de las filas de la recolección no aprobada: el estado `approved` y
+#: siguientes siguen sin ser corregibles (`ESTADOS_CORREGIBLES`).
 SUBMOV_CORREGIBLES: dict[str, set[str]] = {
     "bird_movements": {"avg_weight", "quantity", "week_number"},
     "feed_movements": {"quantity_kg"},
+    "egg_movements": {"quantity"},
 }
 
 #: Estados desde los que se admite corregir. `OD-17.a` / `AC-S02`: `REJECTED` no es terminal.
@@ -625,7 +690,21 @@ def _maestro_aplica(event, campo: str) -> bool:
     return campo in MAESTROS_POR_TIPO_DE_EVENTO.get(EventType(tipo), frozenset())
 
 
-_PATRON_SUBMOVIMIENTO = re.compile(r"^(bird_movements|feed_movements)\[(\d+)\]\.(\w+)$")
+#: `DEC-02` (fase 1): el patrón admite también las filas de huevo (`egg_movements[<id>].quantity`).
+_PATRON_SUBMOVIMIENTO = re.compile(r"^(bird_movements|feed_movements|egg_movements)\[(\d+)\]\.(\w+)$")
+
+
+def _filas_de(event, tabla: str) -> list:
+    """Filas de submovimiento del evento para esa tabla.
+
+    Un solo punto de resolución para las tres tablas corregibles (`DEC-02` fase 1 añade
+    `egg_movements`): quien busque la fila y quien enumere los campos admitidos leen la misma.
+    """
+    if tabla == "bird_movements":
+        return event.bird_movements
+    if tabla == "egg_movements":
+        return event.egg_movements
+    return event.feed_movements
 
 
 def _traducir_estado(estado) -> str:
@@ -664,9 +743,12 @@ def _campos_admitidos(event, es_recepcion_breeder: bool = False) -> str:
     """Lista de campos corregibles: los del evento y los de sus filas, con su id."""
     admitidos = sorted(campos_corregibles())
     for tabla in SUBMOV_CORREGIBLES:
+        if tabla == "egg_movements" and event.event_type != EventType.EGG_COLLECTION:
+            # `DEC-02` (fase 1) · `RR-43`: la cantidad de una fila de huevos solo se corrige en la
+            # recolección de huevos, así que el mensaje no ofrece una fila que la guarda rechaza.
+            continue
         campos = _submov_corregibles(event, tabla)
-        filas = event.bird_movements if tabla == "bird_movements" else event.feed_movements
-        for fila in filas:
+        for fila in _filas_de(event, tabla):
             for campo in sorted(campos):
                 if tabla == "bird_movements" and campo == "quantity" and es_recepcion_breeder:
                     continue

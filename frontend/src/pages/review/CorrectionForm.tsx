@@ -131,9 +131,12 @@ export default function CorrectionForm() {
 
  // `015` · AC-S1-C03: etiqueta legible del campo (nunca el nombre crudo del backend) y, en
  // submovimientos de aves, el sexo de la fila.
+ // `DEC-02` · en `egg_movements` la fila es el TIPO de huevo (fértil, sucio, roto…), no el sexo.
  const etiquetaCampo = (f: any) => {
  const base = describirCampoCorregido(t, String(f.field_name))
- return f.row_label ? `${base} (${t(`corrections.sex.${f.row_label}`, String(f.row_label))})` : base
+ if (!f.row_label) return base
+ const claveFila = String(f.field_name).startsWith('egg_movements[') ? 'corrections.eggType' : 'corrections.sex'
+ return `${base} (${t(`${claveFila}.${f.row_label}`, String(f.row_label))})`
  }
  // Tipo de control según el backend: fecha, entero, decimal o texto.
  const tipoValor = String(campoActual?.value_type || 'text')

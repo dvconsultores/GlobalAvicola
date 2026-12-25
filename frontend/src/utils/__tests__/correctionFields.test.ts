@@ -9,6 +9,7 @@ const DICC: Record<string, string> = {
  'corrections.fields.bird_movements.avg_weight': 'Peso promedio',
  'corrections.fields.bird_movements.week_number': 'Semana',
  'corrections.fields.feed_movements.quantity_kg': 'Cantidad de alimento (kg)',
+ 'corrections.fields.egg_movements.quantity': 'Cantidad de huevos',
  'corrections.fields.water_liters': 'Litros de agua',
 }
 // `t` de i18next simulado: interpola `{{id}}` y cae al valor por defecto/ clave.
@@ -29,6 +30,8 @@ describe('describirCampoCorregido', () => {
   expect(describirCampoCorregido(tConFila, 'bird_movements[5].avg_weight')).toBe('Peso promedio · fila 5')
   expect(describirCampoCorregido(tConFila, 'bird_movements[12].week_number')).toBe('Semana · fila 12')
   expect(describirCampoCorregido(tConFila, 'feed_movements[3].quantity_kg')).toBe('Cantidad de alimento (kg) · fila 3')
+  // `DEC-02` · la cantidad de huevos también es un submovimiento: etiqueta traducida + fila.
+  expect(describirCampoCorregido(tConFila, 'egg_movements[7].quantity')).toBe('Cantidad de huevos · fila 7')
  })
 
  it('nunca devuelve el nombre crudo del submovimiento ni un valor no-string', () => {

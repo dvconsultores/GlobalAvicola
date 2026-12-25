@@ -1752,6 +1752,14 @@
       "female": "Hembra",
       "mixed": "Mixto"
     },
+    "eggType": {
+      "fertile": "Fértil",
+      "dirty": "Sucio",
+      "broken": "Roto",
+      "infertile": "Infértil",
+      "discarded": "Descartado",
+      "commercial": "Comercial"
+    },
     "fields": {
       "observations": "Observaciones",
       "event_date": "Fecha del evento",
@@ -1779,6 +1787,9 @@
       },
       "feed_movements": {
         "quantity_kg": "Cantidad de alimento (kg)"
+      },
+      "egg_movements": {
+        "quantity": "Cantidad de huevos"
       }
     },
     "typeRequired": "Seleccione el tipo de corrección",

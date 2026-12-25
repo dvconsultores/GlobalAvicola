@@ -4,12 +4,13 @@
  * El backend (`GET /corrections/events/{id}/correctable-fields`) identifica el campo con su
  * nombre técnico: columnas del evento (`observations`, `water_liters`, `cause_id`…) o campos
  * de submovimiento con la forma `bird_movements[12].avg_weight` /
- * `feed_movements[3].quantity_kg`. Ese texto crudo no debe llegar al operador: esta función
- * lo traduce con `label_key`-equivalente (`corrections.fields.*`) y, en los submovimientos,
- * añade la fila (`corrections.row`) para distinguir p. ej. el peso de los machos del de las
- * hembras. Siempre devuelve una cadena (nunca `undefined`), aunque la clave no exista.
+ * `feed_movements[3].quantity_kg` / `egg_movements[7].quantity`. Ese texto crudo no debe llegar
+ * al operador: esta función lo traduce con `label_key`-equivalente (`corrections.fields.*`) y,
+ * en los submovimientos, añade la fila (`corrections.row`) para distinguir p. ej. el peso de
+ * los machos del de las hembras. Siempre devuelve una cadena (nunca `undefined`), aunque la
+ * clave no exista.
  */
-const SUBMOVIMIENTO = /^(bird_movements|feed_movements)\[(\d+)\]\.(\w+)$/
+const SUBMOVIMIENTO = /^(bird_movements|feed_movements|egg_movements)\[(\d+)\]\.(\w+)$/
 
 export function describirCampoCorregido(t: (k: string, o?: any) => any, fieldName: string): string {
  const nombre = String(fieldName ?? '')

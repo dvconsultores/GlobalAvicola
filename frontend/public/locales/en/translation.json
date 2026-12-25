@@ -1752,6 +1752,14 @@
       "female": "Female",
       "mixed": "Mixed"
     },
+    "eggType": {
+      "fertile": "Fertile",
+      "dirty": "Dirty",
+      "broken": "Broken",
+      "infertile": "Infertile",
+      "discarded": "Discarded",
+      "commercial": "Commercial"
+    },
     "fields": {
       "observations": "Observations",
       "event_date": "Event date",
@@ -1779,6 +1787,9 @@
       },
       "feed_movements": {
         "quantity_kg": "Feed quantity (kg)"
+      },
+      "egg_movements": {
+        "quantity": "Egg quantity"
       }
     },
     "typeRequired": "Select the correction type",
