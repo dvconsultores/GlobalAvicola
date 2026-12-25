@@ -435,6 +435,33 @@ async def test_dec06_07_el_put_de_un_historico_sin_destino_sigue_siendo_posible(
     assert edicion.json()["destination_farm_id"] is None, edicion.text
 
 
+async def test_dec06_07b_el_put_con_destino_nulo_explicito_sobre_un_historico_sin_destino_es_posible(
+        http_client, esc06):
+    """`RR-42` no es retroactiva ni aunque el cliente reenvíe la granja vacía.
+
+    Sobre un despacho **histórico** que nunca tuvo granja destino, un `PUT` que manda
+    `destination_farm_id: null` explícito se acepta y la fila sigue sin destino: la regla solo
+    mira la granja que el despacho ya declaraba, no la que el cuerpo reenvía.
+    """
+    granja = await _granja_propia(esc06)
+    despacho = await _despachar_pollitos(http_client, esc06, destination_farm_id=granja)
+    assert despacho.status_code == 201, despacho.text
+    evento_id = despacho.json()["id"]
+    await _ejecutar(
+        esc06, "UPDATE operational_events SET destination_farm_id = NULL WHERE id = :e",
+        e=evento_id)
+
+    edicion = await http_client.put(
+        f"{OPS}/{evento_id}", headers=_token(esc06["u_a"]),
+        json={"observations": "DEC06P edición con destino nulo explícito",
+              "destination_farm_id": None})
+    assert edicion.status_code == 200, edicion.text
+    assert edicion.json()["observations"] == "DEC06P edición con destino nulo explícito", (
+        edicion.text)
+    assert edicion.json()["destination_farm_id"] is None, edicion.text
+    assert await _columna_destino(esc06, evento_id) is None, "la fila sigue sin destino"
+
+
 async def test_dec06_08_el_put_que_borra_la_granja_destino_es_rr42(http_client, esc06):
     """La edición no es la puerta de atrás: retirar la granja declarada se rechaza con `RR-42`."""
     granja = await _granja_propia(esc06)
