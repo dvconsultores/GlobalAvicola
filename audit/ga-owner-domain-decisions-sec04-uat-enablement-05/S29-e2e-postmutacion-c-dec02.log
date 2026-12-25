@@ -1,0 +1,24 @@
+=== spec025-dec02-correccion-huevos
+  4 passed (15.6s)
+RC=0
+=== proceso-03-revision-correccion-aprobacion
+  7 passed (11.5s)
+RC=0
+=== proceso-p18a-uat-s1-correccion-e-inspeccion
+  3 passed (26.8s)
+RC=0
+=== proceso-spec020-uat-s2-correcciones-y-filtros
+  4 passed (38.4s)
+RC=0
+=== spec023-dec11-dec10-despacho-huevos
+  5 passed (3.9s)
+RC=0
+=== spec024-dec06-despacho-pollitos
+  4 passed (4.5s)
+RC=0
+=== proceso-spec020c-uat-s2-o23-null-a-maestro
+  2 passed (17.4s)
+RC=0
+=== proceso-spec020b-uat-s2-decisiones-owner
+  8 passed (31.8s)
+RC=0

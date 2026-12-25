@@ -1,0 +1,13 @@
+Not implemented: HTMLCanvasElement's getContext() method: without installing the canvas npm package
+Not implemented: HTMLCanvasElement's getContext() method: without installing the canvas npm package
+
+ Test Files  146 passed (146)
+      Tests  972 passed | 1 skipped (973)
+   Start at  18:24:07
+   Duration  159.64s (transform 6.39s, setup 13.68s, import 76.88s, tests 135.14s, environment 205.82s)
+
+--- tsc
+tsc rc=0
+--- build
+
+✓ built in 2.12s

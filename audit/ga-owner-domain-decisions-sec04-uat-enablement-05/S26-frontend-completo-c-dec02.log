@@ -1,0 +1,22 @@
+ RUN  v4.1.11 /home/maria/Proyectos/GlobalAvicola/frontend
+
+Not implemented: navigation to another Document
+Not implemented: navigation to another Document
+Not implemented: navigation to another Document
+Not implemented: HTMLCanvasElement's getContext() method: without installing the canvas npm package
+Not implemented: HTMLCanvasElement's getContext() method: without installing the canvas npm package
+Not implemented: HTMLCanvasElement's getContext() method: without installing the canvas npm package
+Not implemented: HTMLCanvasElement's getContext() method: without installing the canvas npm package
+
+ Test Files  146 passed (146)
+      Tests  972 passed | 1 skipped (973)
+   Start at  17:29:07
+   Duration  157.44s (transform 6.11s, setup 13.69s, import 74.91s, tests 132.78s, environment 202.86s)
+
+--- tsc
+tsc rc=0
+--- build
+
+[33m[INEFFECTIVE_DYNAMIC_IMPORT] [0msrc/stores/company.store.ts is dynamically imported by src/stores/auth.store.ts but also statically imported by src/components/layout/Header.tsx, src/pages/admin/UnitAccessPage.tsx, src/pages/dashboard/DashboardPage.tsx, src/pages/operations/ProcessStagePage.tsx, src/pages/sap/SapManagerPage.tsx, ..., dynamic import will not move module into another chunk.
+
+✓ built in 2.22s

@@ -1,0 +1,175 @@
+MUTACIONES FRONTEND — DEC-02 fase 1 (RR-43 / BR-02: cantidad de huevos corregible)
+===============================================================================
+IMPLEMENTATION_SHA : 7158d26b849c55aaead95c035593d7f8b79f0ef3
+Pruebas            : source ~/.nvm/nvm.sh; nvm use 24; cd frontend;
+                     npx vitest run src/pages/review/__tests__/c.dec02.eggQuantityCorrection.test.tsx \
+                                     src/utils/__tests__/correctionFields.test.ts 2>&1 | tail -25
+Línea base         : Test Files 2 passed (2) · Tests 11 passed (11)   → VERDE sin mutar
+Procedimiento      : (1) 1 mutación mínima con script python3 (assert de que el reemplazo
+                     dejó el archivo cambiado + `git diff --stat` mostrando 1 archivo);
+                     (2) corrida de los dos archivos de pruebas;
+                     (3) `git restore --source=7158d26b849c55aaead95c035593d7f8b79f0ef3 -- <archivo>`
+                     y `git diff --stat` VACÍO verificado antes de la siguiente mutación.
+Tests modificados  : NINGUNO.  Commits / add: NINGUNO.
+
+RESULTADO GLOBAL: 3 KILLED / 2 SURVIVED (F4 y F5)
+
+Tabla F1..F5
+------------------------------------------------------------------------------
+| F  | Mutación (archivo)                                                        | Casos que fallan | Veredicto |
+|----|---------------------------------------------------------------------------|------------------|-----------|
+| F1 | `frontend/src/utils/correctionFields.ts`: la expresión `SUBMOVIMIENTO`     | 5: c.dec02 (a)   | KILLED    |
+|    | deja de aceptar `egg_movements` → `(bird_movements|feed_movements)`        | describirCampo,  |           |
+|    |                                                                           | (a) historial,   |           |
+|    |                                                                           | (b) selector,    |           |
+|    |                                                                           | (f) en inglés,   |           |
+|    |                                                                           | correctionFields |           |
+|    |                                                                           | submovimiento    |           |
+| F2 | `frontend/src/pages/review/CorrectionForm.tsx` `etiquetaCampo`: se        | 2: c.dec02 (b)   | KILLED    |
+|    | elimina la rama de huevos y `claveFila` es siempre `'corrections.sex'`    | selector,        |           |
+|    |                                                                           | (f) en inglés    |           |
+| F3 | `CorrectionForm.tsx`: `VACIOS_PERMITIDOS` admite también                  | 1: c.dec02 (d)   | KILLED    |
+|    | `egg_movements\[\d+\]\.quantity` (la cantidad vacía se enviaría)          | cantidad vacía   |           |
+| F4 | `frontend/public/locales/es/translation.json`: dentro de                  | ninguno          | SURVIVED  |
+|    | `corrections.fields.egg_movements`, `"quantity": "Cantidad de huevos"`    | (11/11 pasan)    |           |
+|    | pasa a `"quantity": "Cantidad"`                                           |                  |           |
+| F5 | `frontend/public/locales/es/translation.json`: dentro de                  | ninguno          | SURVIVED  |
+|    | `corrections.eggType`, `"dirty": "Sucio"` pasa a `"dirty": "Sucia"`       | (11/11 pasan)    |           |
+------------------------------------------------------------------------------
+
+Detalle por mutación
+------------------------------------------------------------------------------
+F1 · correctionFields.ts
+  diff: -const SUBMOVIMIENTO = /^(bird_movements|feed_movements|egg_movements)\[(\d+)\]\.(\w+)$/
+        +const SUBMOVIMIENTO = /^(bird_movements|feed_movements)\[(\d+)\]\.(\w+)$/
+  resultado: Test Files 2 failed (2) · Tests 5 failed | 6 passed (11)
+  fallos:
+    - c.dec02 (a) `egg_movements[7].quantity` se describe con etiqueta traducida + fila, nunca crudo
+    - c.dec02 (a) el historial de correcciones muestra la cantidad de huevos legible, no el nombre crudo
+    - c.dec02 (b) el selector lista cada fila de huevos con su TIPO (fértil, sucio), no el sexo del ave
+    - c.dec02 (f) en inglés la fila de huevos se rotula con el tipo (`Egg quantity (Fertile)`)
+    - correctionFields > describirCampoCorregido > campo de submovimiento: etiqueta traducida + fila
+  evidencia: Received: "corrections.fields.egg_movements[7].quantity (Fértil)"
+              (el nombre crudo del campo llega al selector en lugar de la etiqueta traducida)
+  veredicto: KILLED
+
+F2 · CorrectionForm.tsx `etiquetaCampo`
+  diff: - const claveFila = String(f.field_name).startsWith('egg_movements[') ? 'corrections.eggType' : 'corrections.sex'
+        + const claveFila = 'corrections.sex'
+  resultado: Test Files 1 failed | 1 passed (2) · Tests 2 failed | 9 passed (11)
+  fallos:
+    - c.dec02 (b) el selector lista cada fila de huevos con su TIPO (fértil, sucio), no el sexo del ave
+    - c.dec02 (f) en inglés la fila de huevos se rotula con el tipo (`Egg quantity (Fertile)`)
+  evidencia: Received: "Cantidad de huevos · fila 7 (corrections.sex.fertile)"
+              Received: "Egg quantity · row 7 (corrections.sex.fertile)"
+  veredicto: KILLED
+
+F3 · CorrectionForm.tsx `VACIOS_PERMITIDOS`
+  diff: -const VACIOS_PERMITIDOS = /^(observations|bird_movements\[\d+\]\.(avg_weight|week_number))$/
+        +const VACIOS_PERMITIDOS = /^(observations|bird_movements\[\d+\]\.(avg_weight|week_number)|egg_movements\[\d+\]\.quantity)$/
+  resultado: Test Files 1 failed | 1 passed (2) · Tests 1 failed | 10 passed (11)
+  fallos:
+    - c.dec02 (d) la cantidad de huevos vacía NO se envía: error inline y sin POST
+  veredicto: KILLED
+
+F4 · es/translation.json · corrections.fields.egg_movements.quantity
+  diff: -        "quantity": "Cantidad de huevos"
+        +        "quantity": "Cantidad"
+  (JSON validado con json.load tras la mutación)
+  resultado: Test Files 2 passed (2) · Tests 11 passed (11)
+  veredicto: SURVIVED
+
+F5 · es/translation.json · corrections.eggType.dirty
+  diff: -      "dirty": "Sucio",
+        +      "dirty": "Sucia",
+  (JSON validado con json.load tras la mutación)
+  resultado: Test Files 2 passed (2) · Tests 11 passed (11)
+  veredicto: SURVIVED
+
+Sobrevivientes — análisis (no se añadieron tests, según la delegación)
+------------------------------------------------------------------------------
+F4 y F5 mutan `frontend/public/locales/es/translation.json`, pero los dos archivos de
+pruebas de la delegación NO leen el recurso real de i18next:
+  · `src/pages/review/__tests__/c.dec02.eggQuantityCorrection.test.tsx` sustituye
+    `react-i18next` por un mock (`vi.mock('react-i18next', ...)`) cuya función `t`
+    resuelve contra el diccionario `DICC` declarado dentro del propio test
+    (`'corrections.fields.egg_movements.quantity': 'Cantidad de huevos'`,
+    `'corrections.eggType.dirty': 'Sucio'`), y fija `idioma = 'es' | 'en'` local.
+  · `src/utils/__tests__/correctionFields.test.ts` usa un `t` simulado con su propio
+    `DICC` (`'corrections.fields.egg_movements.quantity': 'Cantidad de huevos'`).
+  `grep -n "translation.json"` sobre ambos archivos: sin coincidencias (rc=1).
+Por tanto ninguna de las dos mutaciones de texto del recurso español puede afectar
+esas dos suites: son supervivientes equivalentes respecto a este conjunto de pruebas.
+La etiqueta «Cantidad de huevos» y el tipo «Sucio» sí están fijados en el código de
+las pruebas, y el binomio real recurso↔componente queda cubierto por el E2E
+spec025 y por la carga real de i18n, fuera del alcance de esta delegación.
+No se añadieron ni modificaron tests.
+
+Estado final del árbol
+------------------------------------------------------------------------------
+`git diff --stat` → VACÍO (sin cambios en tracked files). Sin add, sin commit.
+
+===============================================================================
+F4/F5 contra E2E spec025 — los locales REALES sí los ejecuta el navegador
+===============================================================================
+IMPLEMENTATION_SHA : 7158d26b849c55aaead95c035593d7f8b79f0ef3
+Motivo             : F4 y F5 quedaron SURVIVED frente a las suites de vitest de la sección
+                     anterior porque ambas sustituyen `react-i18next` por un mock con su
+                     propio diccionario. El E2E `e2e/spec025-dec02-correccion-huevos.spec.ts`
+                     no mockea i18n: el navegador pide `/locales/es/translation.json`, que el
+                     dev server sirve desde `frontend/public/locales/es/translation.json`
+                     (`frontend/src/i18n/index.ts`, `loadPath`), de modo que la mutación llega
+                     a la pantalla real de corrección.
+Comando            : bash scripts_e2e.sh e2e/spec025-dec02-correccion-huevos.spec.ts --workers=1 2>&1 | tail -25
+Procedimiento      : (1) 1 mutación mínima con python3 (assert de unicidad del reemplazo y
+                     `json.load` válido tras mutar); (2) corrida del spec completo;
+                     (3) `git restore --source=7158d26… -- frontend/public/locales/es/translation.json`
+                     con `git diff --stat` VACÍO verificado antes de la siguiente mutación.
+Tests modificados  : NINGUNO.  Commits / add / ramas: NINGUNO.
+
+Línea base (sin mutar)
+------------------------------------------------------------------------------
+4 passed (12.6s)   ·   4 tests using 1 worker
+  ✓ E2E-DEC02-01 · la cantidad de la fila fértil se corrige por la pantalla, se escribe y deja historial
+  ✓ E2E-DEC02-02 · bajar la recolección por debajo de lo despachado es BR-02 y hasta el saldo exacto se admite
+  ✓ E2E-DEC02-03 · el despacho de huevos no ofrece filas de huevos y su cantidad se rechaza con RR-43
+  ✓ E2E-DEC02-04 · la pantalla de corrección rotula las filas de huevos por su tipo
+
+F4 · es/translation.json · corrections.fields.egg_movements.quantity
+  diff: -        "quantity": "Cantidad de huevos"
+        +        "quantity": "Cantidad"
+  (ocurrencias del literal en el archivo: 1 · JSON validado con json.load tras la mutación)
+  resultado: 1 failed · 3 passed (15.8s)
+  casos que fallan:
+    - E2E-DEC02-04 · la pantalla de corrección rotula las filas de huevos por su tipo
+      (spec025:278) — el selector ofrecía ["Fecha del evento", "Observaciones",
+      "Cantidad · fila 8 (Fértil)", "Cantidad · fila 9 (Sucio)"] y se esperaba
+      «Cantidad de huevos · fila 8 (Fértil)»: el prefijo «Cantidad de huevos » desaparece
+      del rótulo. DEC02-01/02/03 no leen la etiqueta y siguen verdes.
+  veredicto: KILLED
+
+F5 · es/translation.json · corrections.eggType.dirty
+  diff: -      "dirty": "Sucio",
+        +      "dirty": "Sucia",
+  (contexto único: "eggType" con "fertile": "Fértil" y "dirty": "Sucio" a 6 espacios de
+   indentación — 1 sola ocurrencia con ese contexto · JSON validado con json.load)
+  resultado: 1 failed · 3 passed (15.5s)
+  casos que fallan:
+    - E2E-DEC02-04 · la pantalla de corrección rotula las filas de huevos por su tipo
+      (spec025:281) — el selector ofrecía [..., "Cantidad de huevos · fila 8 (Fértil)",
+      "Cantidad de huevos · fila 9 (Sucia)"] y se esperaba «… fila 9 (Sucio)»: el tipo
+      sucio pasa a rotularse en femenino. DEC02-01/02/03 siguen verdes.
+  veredicto: KILLED
+
+RESULTADO GLOBAL F4/F5 CONTRA EL E2E: 2 KILLED / 0 SURVIVED
+Los dos supervivientes equivalentes de la sección de vitest quedan muertos en cuanto la
+prueba ejercita el recurso real de i18next en lugar de un mock: la cobertura del binomio
+recurso↔componente la aporta `e2e/spec025-dec02-correccion-huevos.spec.ts` (caso 04). No
+se añadieron ni modificaron tests.
+
+Estado final del árbol
+------------------------------------------------------------------------------
+`git diff --stat` → VACÍO. `git status --short | grep -v '^??'` → VACÍO (grep rc=1).
+Restaurados con `git restore`, además del recurso de i18n:
+`audit/ga-uat-breeder-cria-s1-2026-11-10` y `audit/ga-uat-hatchery-s1-2026-12-08`.
+Sin add, sin commit.

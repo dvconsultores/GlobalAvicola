@@ -1,0 +1,135 @@
+MUTACIONES BACKEND — DEC-02 fase 1 (RR-43 / BR-02 en `egg_movements`)
+===============================================================================
+IMPLEMENTATION_SHA : 7158d26b849c55aaead95c035593d7f8b79f0ef3
+Archivo mutado     : backend/app/corrections/service.py (único archivo tocado)
+Pruebas            : bash backend/scripts/run_tests.sh tests/test_c_dec02_egg_quantity_correction.py -q
+                     (en las corridas mutadas se añadió `--tb=no -rf` para listar los FAILED)
+Línea base         : 20 passed, 1 warning in 19.05s   → VERDE sin mutar
+Procedimiento      : (1) 1 mutación mínima con script python3 (assert de que el reemplazo
+                     cambió el archivo + py_compile); (2) corrida del archivo de pruebas;
+                     (3) `git restore --source=7158d26... -- backend/app/corrections/service.py`
+                     y `git diff --stat` vacío verificado antes de la siguiente mutación.
+Tests modificados  : NINGUNO.  Commits: NINGUNO.
+
+RESULTADO GLOBAL: 10 KILLED / 1 SURVIVED (M4)
+
+Tabla M1..M11
+------------------------------------------------------------------------------
+| M  | Mutación                                                                  | Casos que fallan | Veredicto |
+|----|---------------------------------------------------------------------------|------------------|-----------|
+| M1 | RR-43 nunca se lanza: la condición `tabla == "egg_movements" and           | 3: 08, 09, 20    | KILLED    |
+|    | event.event_type != EventType.EGG_COLLECTION` de `_corregir_submovimiento`|                  |           |
+|    | pasa a `False`                                                             |                  |           |
+| M2 | Se elimina la comprobación BR-02 de saldo: la condición del bloque de      | 1: 05            | KILLED    |
+|    | saldo fértil pasa a `False`                                                |                  |           |
+| M3 | BR-02 aplica también a filas no fértiles: se quita la condición            | 1: 07            | KILLED    |
+|    | `getattr(fila, "egg_type", None) == "fertile"`                             |                  |           |
+| M4 | BR-02 también se evalúa al SUBIR: `valor < (valor_previo or 0)` pasa a     | ninguno (20/20   | SURVIVED  |
+|    | `True`                                                                     | pasan)           |           |
+| M5 | Off-by-one: `if saldo - bajada < 0` pasa a `<= 0`                          | 2: 06, 13        | KILLED    |
+| M6 | El selector `campos_corregibles_de_evento` lista filas de huevos para      | 1: 16            | KILLED    |
+|    | cualquier tipo de evento: `event.event_type == EventType.EGG_COLLECTION`    |                  |           |
+|    | de ese bloque pasa a `True`                                                |                  |           |
+| M7 | `_campos_admitidos` ya no salta `egg_movements` para eventos no            | 1: 19            | KILLED    |
+|    | recolección (la guarda del bucle pasa a `False`)                           |                  |           |
+| M8 | `SUBMOV_CORREGIBLES["egg_movements"]` pasa a `{"quantity", "egg_type"}`    | 2: 11, 16        | KILLED    |
+| M9 | RR-43 se evalúa después de buscar la fila: guarda original inactiva        | 1: 20            | KILLED    |
+|    | (`False`) + la misma guarda insertada justo después del bloque            |                  |           |
+|    | `if fila is None ...: raise HTTPException(...)`                            |                  |           |
+| M10| El valor original no se guarda: el `return` final devuelve `None` como     | 2: 01, 17        | KILLED    |
+|    | valor original solo cuando `tabla == "egg_movements"`                      |                  |           |
+| M11| La fila no se escribe para huevos: `setattr(fila, campo, valor)` solo si   | 5: 01, 04, 06,   | KILLED    |
+|    | `tabla != "egg_movements"`                                                 | 07, 13           |           |
+------------------------------------------------------------------------------
+
+Detalle de casos que fallan (nombres completos)
+------------------------------------------------------------------------------
+M1 (3 fallos, 17 pasan):
+  - test_dec02_08_egg_dispatch_se_rechaza_con_rr43_y_queda_intacto
+  - test_dec02_09_egg_reception_hatchery_se_rechaza_con_rr43
+  - test_dec02_20_rr43_no_depende_de_que_la_fila_exista
+M2 (1 fallo, 19 pasan):
+  - test_dec02_05_bajar_fertil_bajo_lo_despachado_es_br02_y_fila_intacta
+M3 (1 fallo, 19 pasan):
+  - test_dec02_07_bajar_dirty_de_50_a_0_con_saldo_fertil_cero_se_permite
+M4 (0 fallos, 20 pasan):
+  - — (SURVIVED)
+M5 (2 fallos, 18 pasan):
+  - test_dec02_06_subir_aceptado_y_bajar_hasta_saldo_cero_aceptado
+  - test_dec02_13_valores_invalidos_400_y_cero_explicito_aceptado
+M6 (1 fallo, 19 pasan):
+  - test_dec02_16_correctable_fields_lista_filas_de_recoleccion_y_no_de_despacho
+M7 (1 fallo, 19 pasan):
+  - test_dec02_19_el_mensaje_de_campos_admitidos_de_un_despacho_no_ofrece_filas_de_huevos
+M8 (2 fallos, 18 pasan):
+  - test_dec02_11_egg_type_no_es_corregible
+  - test_dec02_16_correctable_fields_lista_filas_de_recoleccion_y_no_de_despacho
+M9 (1 fallo, 19 pasan):
+  - test_dec02_20_rr43_no_depende_de_que_la_fila_exista
+M10 (2 fallos, 18 pasan):
+  - test_dec02_01_corregir_fertil_guarda_original_nuevo_estado_y_version
+  - test_dec02_17_el_evento_conserva_sus_campos_y_el_log_queda_listado
+M11 (5 fallos, 15 pasan):
+  - test_dec02_01_corregir_fertil_guarda_original_nuevo_estado_y_version
+  - test_dec02_04_el_saldo_recalcula_de_100_a_80
+  - test_dec02_06_subir_aceptado_y_bajar_hasta_saldo_cero_aceptado
+  - test_dec02_07_bajar_dirty_de_50_a_0_con_saldo_fertil_cero_se_permite
+  - test_dec02_13_valores_invalidos_400_y_cero_explicito_aceptado
+
+Parche exacto por mutación (diff de una línea, ya revertido)
+------------------------------------------------------------------------------
+M1  - if tabla == "egg_movements" and event.event_type != EventType.EGG_COLLECTION:
+    + if False:  # M1
+M2  - if (tabla == "egg_movements" and campo == "quantity"
+    -         and getattr(fila, "egg_type", None) == "fertile"
+    -         and event.lot_id is not None
+    -         and valor is not None and valor < (valor_previo or 0)):
+    + if False:  # M2
+M3  -         and getattr(fila, "egg_type", None) == "fertile"
+M4  -                 and valor is not None and valor < (valor_previo or 0)):
+    +                 and valor is not None and True):  # M4
+M5  -             if saldo - bajada < 0:
+    +             if saldo - bajada <= 0:  # M5
+M6  -         if event.event_type == EventType.EGG_COLLECTION:
+    +         if True:  # M6
+M7  -         if tabla == "egg_movements" and event.event_type != EventType.EGG_COLLECTION:
+    +         if False:  # M7
+M8  -     "egg_movements": {"quantity"},
+    +     "egg_movements": {"quantity", "egg_type"},  # M8
+M9  -         if tabla == "egg_movements" and event.event_type != EventType.EGG_COLLECTION:
+    +         if False:  # M9 guarda original inactiva
+    + (y, tras el bloque `if fila is None ...: raise HTTPException(...)`):
+    +         if tabla == "egg_movements" and event.event_type != EventType.EGG_COLLECTION:
+    +             from ..operations.validators import BusinessRuleViolation
+    +             raise BusinessRuleViolation(
+    +                 "La corrección de la cantidad de huevos solo se admite en la recolección de huevos",
+    +                 "RR-43",
+    +             )
+M10 -             None if valor_previo is None else str(valor_previo),
+    +             None if tabla == "egg_movements" or valor_previo is None else str(valor_previo),
+M11 -         setattr(fila, campo, valor)
+    +         if tabla != "egg_movements":  # M11
+    +             setattr(fila, campo, valor)
+
+Mutante superviviente — análisis (NO se añadieron tests)
+------------------------------------------------------------------------------
+M4 — BR-02 también se evalúa al SUBIR (`and valor < (valor_previo or 0)` → `True`).
+La mutación cambia solo la *condición de disparo*, no la fórmula del veredicto:
+al subir, `bajada = (valor_previo or 0) - valor` es NEGATIVA, de modo que
+`saldo - bajada = saldo + (valor - valor_previo)` es mayor que el saldo y nunca
+resulta `< 0`. Por eso BR-02, aunque ahora se evalúe también en las subidas, sigue
+sin rechazarlas: con el código actual el mutante es semánticamente equivalente al
+original (una subida de una fila fértil no puede dejar el saldo en negativo, porque
+el saldo ya incluye la fila y solo crece).
+El test `test_dec02_06_subir_aceptado_y_bajar_hasta_saldo_cero_aceptado` (subir
+100 → 150 con saldo 10) pasa con el mutante porque `10 - (-50) = 60 >= 0`.
+Conclusión: M4 no es distinguible por el comportamiento observable de la fase 1;
+matarlo exigiría un test que solo fuese distinguible si BR-02 usara una fórmula
+distinta al subir (p. ej. comprobar `saldo` en lugar de `saldo - bajada`), lo que
+sería otra regla, no esta. Se reporta como SURVIVED sin tocar tests.
+
+Estado final del repositorio
+------------------------------------------------------------------------------
+`git diff --stat` tras la última restauración: VACÍO (backend/app/corrections/service.py
+idéntico a 7158d26b849c55aaead95c035593d7f8b79f0ef3). Sin `git add`, sin commit, sin
+cambios en tests.
