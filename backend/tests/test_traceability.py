@@ -12,6 +12,8 @@ creado un lote enlazado consigo mismo.
 
 from __future__ import annotations
 
+import uuid
+
 import pytest
 
 from tests.time_reference import earlier_event_date, iso_days_ago, recent_event_date
@@ -111,7 +113,9 @@ async def test_sin_destino_declarado_no_se_inventa_el_vinculo(auth_headers, clie
     """Adivinar la correspondencia sería peor que no establecerla.
 
     `spec.md §4.9` ya contempla el enlace manual «si la correspondencia automática no es
-    posible». Cuando el despacho no declara destino, ese es el camino.
+    posible». Es lo que ocurre cuando el destino declarado no recibe nada: desde `RR-40`
+    el alta del despacho exige declarar un destino, así que el caso se reproduce con una
+    granja propia en la que no hay ninguna recepción.
     """
     from sqlalchemy import select
 
@@ -121,10 +125,18 @@ async def test_sin_destino_declarado_no_se_inventa_el_vinculo(auth_headers, clie
     async with database.async_session() as sesion:
         antes = len((await sesion.execute(select(EggBatch))).scalars().all())
 
+    # `RR-40`: destino declarado, granja sin recepciones — nadie recibe ahí, no hay vínculo.
+    sin_recepciones = await client.post("/api/v1/masters/farms", headers=auth_headers, json={
+        "company_id": seeded_ids["company_id"], "name": "TRACE granja sin recepciones",
+        "code": f"TRACE-SINREC-{uuid.uuid4().hex[:6]}",
+    })
+    assert sin_recepciones.status_code in (200, 201), sin_recepciones.text
+
     await _recolectar(client, auth_headers, seeded_ids["lot_id"], 1_000)
     r = await client.post("/api/v1/operations", headers=auth_headers, json={
         "lot_id": seeded_ids["lot_id"], "farm_id": 1, "house_id": 1,
         "event_type": "egg_dispatch", "event_date": recent_event_date(),
+        "destination_farm_id": sin_recepciones.json()["id"],
         "egg_movements": [{"egg_type": "fertile", "quantity": 100}],
     })
     assert r.status_code == 201, r.text

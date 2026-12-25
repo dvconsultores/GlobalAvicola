@@ -26,7 +26,7 @@ logger = logging.getLogger(__name__)
 MORTALITY_WARNING_PCT = settings.MORTALITY_ALERT_WARNING_PCT
 MORTALITY_CRITICAL_PCT = settings.MORTALITY_ALERT_CRITICAL_PCT
 from . import models, schemas
-from .enrichment import anotar_nombres, predicado_de_granja
+from .enrichment import anotar_nombres, destino_del_despacho_de_huevos, predicado_de_granja
 from .filtro_etapa import predicado_de_etapa
 from .validators import (
     ENTRADAS_DE_SALDO,
@@ -76,6 +76,8 @@ from .validators import (
     # `SPEC 021` B: mínimos y equipos de incubadora.
     validate_minimos_de_incubadora,
     validate_equipos_de_incubacion,
+    # `DEC-11` / `DEC-10`: destino y transporte del despacho de huevos (`RR-40`, `RR-41`).
+    exigir_destino_y_transporte_del_despacho,
 )
 from .semana import TIPOS_CON_FASE_DERIVADA, TIPOS_CON_SEMANA_DERIVADA, semana_productiva
 
@@ -437,6 +439,18 @@ class OperationsService:
         # faltaran: cualquier campo añadido después se habría perdido igual y en silencio.
         event_fields = data.model_dump(exclude=set(schemas.SUBMOVEMENT_FIELDS))
         event_fields["event_type"] = event_type  # el enum ya validado, no la cadena
+        if event_type == models.EventType.EGG_DISPATCH:
+            # `DEC-11` · `RR-40`: el despacho guarda su **planta** destino. Si el cuerpo la
+            # declara, se guarda tal cual; si no, el formato transitorio la deduce de la
+            # incubadora que trajo `hatchery_params[0]` —cuya planta ya verificó
+            # `validate_equipos_de_incubacion`—. Los demás tipos conservan el campo solo si el
+            # cliente lo declara: aquí no se deduce nada para ellos.
+            incubator_id = data.hatchery_params[0].incubator_id if data.hatchery_params else None
+            planta_de_la_maquina = (
+                await self._planta_de_la_maquina(incubator_id, None)
+                if data.destination_hatchery_id is None and incubator_id is not None else None)
+            event_fields["destination_hatchery_id"] = destino_del_despacho_de_huevos(
+                data.destination_hatchery_id, incubator_id, planta_de_la_maquina)
         if unidad_al_nacer is not None:  # `R-221`: nace atribuido a su unidad
             event_fields["business_unit_id"] = unidad_al_nacer
         event = models.OperationalEvent(
@@ -1201,6 +1215,28 @@ class OperationsService:
         elif event_type == models.EventType.EGG_DISPATCH:
             # `GA-REM-005-F` · `R-172`: a la incubadora solo va huevo fértil; la cantidad validada es la suma de esas filas
             validate_egg_dispatch_types(em.egg_type for em in data.egg_movements)
+            # `DEC-11` / `DEC-10`: el destino del despacho es una **planta** incubadora, de la
+            # empresa efectiva y activa (`OD-21`), y la incubadora del formato transitorio —si la
+            # trae— tiene que ser de esa misma planta (`BR-07`, como `validate_equipos_de_incubacion`).
+            # Después, `RR-40` y `RR-41`. Todo antes de `validate_egg_dispatch` y de cualquier
+            # `db.add`: una negativa no deja evento ni hijos. Solo en el alta: el `PUT` no las
+            # reevalúa (no son retroactivas).
+            incubator_id = data.hatchery_params[0].incubator_id if data.hatchery_params else None
+            if data.destination_hatchery_id is not None:
+                from ..masters.models import Hatchery
+                from ..tenancy import verificar_catalogo_de_empresa
+
+                await verificar_catalogo_de_empresa(
+                    self.db, Hatchery, data.destination_hatchery_id, self.company_id,
+                    "Planta", exigir_activo=True)
+                if incubator_id is not None and (
+                        await self._planta_de_la_maquina(incubator_id, None)
+                        != data.destination_hatchery_id):
+                    raise BusinessRuleViolation(
+                        "La incubadora no pertenece a la planta seleccionada", "BR-07")
+            exigir_destino_y_transporte_del_despacho(
+                data.destination_hatchery_id, incubator_id, data.destination_farm_id,
+                data.transport_id)
             # `GA-REM-005-D` (`R-161`): sin la guarda `total > 0` — es la regla quien rechaza el cero
             # (`BR-02`), como en la mortalidad (`R-130 AC04`); y el saldo se lee bajo el bloqueo del lote.
             total = sum(em.quantity for em in data.egg_movements)
@@ -1507,6 +1543,17 @@ class OperationsService:
             from ..tenancy import verificar_catalogos_del_evento
 
             await verificar_catalogos_del_evento(self.db, self.company_id, **catalogos)
+        # `DEC-11` · `DEC-10`: la planta destino del despacho de huevos se valida como catálogo
+        # de la empresa efectiva y **activa** (`R-179`, `OD-21`). `RR-40` y `RR-41` no se
+        # reevalúan aquí: no son retroactivas, y un despacho histórico sin destino ni transporte
+        # sigue editándose en sus demás campos.
+        if "destination_hatchery_id" in cambios:
+            from ..masters.models import Hatchery
+            from ..tenancy import verificar_catalogo_de_empresa
+
+            await verificar_catalogo_de_empresa(
+                self.db, Hatchery, cambios["destination_hatchery_id"], self.company_id,
+                "Planta", exigir_activo=True)
         if tipo == models.EventType.GRANDPARENT_IMPORT and any(k in cambios for k in ("extra_data", "supplier_id", "transport_id", "lot_id")):
             # `GA-REM-042` `AC-R152-17/18`: el plan se revalida sobre el candidato con las filas persistidas (`BR-22`)
             cand_extra = cambios["extra_data"] if "extra_data" in cambios else event.extra_data

@@ -146,21 +146,34 @@ test.describe('P-10 · cadena generacional completa', () => {
 
   test('un despacho sin destino declarado no inventa el vínculo', async ({ request }) => {
     const cab = await cabeceraAdmin(request)
-    const { repro, incub } = await tresGeneraciones(request, cab)
+    const { repro, incub, engorde } = await tresGeneraciones(request, cab)
 
-    // Sin `destination_farm_id` no hay señal inequívoca: adivinar sería peor que abstenerse.
-    const despacho = await registrar(request, cab, {
+    // `DEC-11` · `RR-40`: un despacho de huevos **no se registra** sin declarar destino. La
+    // razón de la regla es la de siempre —sin señal inequívoca no hay nada que emparejar, y
+    // adivinar sería peor que abstenerse—, así que el despacho ni siquiera llega a existir.
+    const sinDestino = await registrar(request, cab, {
       lot_id: repro.lotId, farm_id: repro.farmId, house_id: repro.houseId,
       event_type: 'egg_dispatch', event_date: hoy(),
       egg_movements: [{ quantity: HUEVOS, egg_type: 'fertile' }],
     })
-    expect(despacho.status()).toBe(201)
+    expect(sinDestino.status(), await sinDestino.text()).toBe(400)
+    expect((await sinDestino.json()).rule, 'la regla que decide es RR-40').toBe('RR-40')
+
+    // Y un destino declarado que no es la granja de la recepción tampoco inventa el vínculo:
+    // el emparejamiento usa **el destino que el operador declaró**, y solo ese.
+    const despacho = await registrar(request, cab, {
+      lot_id: repro.lotId, farm_id: repro.farmId, house_id: repro.houseId,
+      event_type: 'egg_dispatch', event_date: hoy(),
+      destination_farm_id: engorde.farmId,
+      egg_movements: [{ quantity: HUEVOS, egg_type: 'fertile' }],
+    })
+    expect(despacho.status(), await despacho.text()).toBe(201)
     const recepcion = await registrar(request, cab, {
       lot_id: incub.lotId, farm_id: incub.farmId, house_id: incub.houseId,
       event_type: 'egg_reception_hatchery', event_date: hoy(),
       egg_movements: [{ quantity: HUEVOS_RECIBIDOS, egg_type: 'fertile' }],
     })
-    expect(recepcion.status()).toBe(201)
+    expect(recepcion.status(), await recepcion.text()).toBe(201)
 
     expect((await arbol(request, cab, repro.lotId)).egg_batches_sent).toHaveLength(0)
     expect((await arbol(request, cab, incub.lotId)).egg_batches_received).toHaveLength(0)

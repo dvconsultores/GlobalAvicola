@@ -157,6 +157,25 @@ export async function crearEscenario(
   return { companyId, farmId: granja.id, houseId: galpon.id, lotId: lote.id, codigo: lote.lot_code }
 }
 
+/**
+ * `DEC-11` · `RR-40`: granja **destino** de un despacho de huevos, de la empresa activa y
+ * distinta de la del lote de origen.
+ *
+ * Un despacho de huevos dejó de poder registrarse sin destino: los procesos que despachan
+ * —y no certifican la trazabilidad del emparejamiento— declaran una granja destino propia
+ * del escenario, creada aquí como el resto de los maestros: nada se supone del entorno.
+ */
+export async function crearGranjaDestino(
+  request: APIRequestContext, cabecera: any, prefijo = 'DEST',
+): Promise<number> {
+  const s = sufijo()
+  const granja = await crear(request, cabecera, '/masters/farms', {
+    company_id: empresaActiva(cabecera), name: `${prefijo}-destino-${s}`, code: `${prefijo}-D-${s}`,
+    location: 'Destino de despacho de huevos', farm_type: 'breeding',
+  })
+  return granja.id as number
+}
+
 export interface MaquinasDePlanta {
   hatcheryId: number
   incubatorId: number

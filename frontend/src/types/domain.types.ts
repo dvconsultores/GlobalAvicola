@@ -133,6 +133,11 @@ export interface OperationEvent {
   chicks_weak?: number
   hatchery_params?: HatcheryParam[]
   inspection_details?: InspectionDetail[]
+  // `DEC-11` / `DEC-10`: destino del despacho de huevos —planta incubadora o granja— y su nombre
+  // en la lectura del evento (`planta_destino_nombre`).
+  destination_hatchery_id?: number | null
+  planta_destino?: number | null
+  planta_destino_nombre?: string | null
 }
 
 export interface BirdMovement {

@@ -178,6 +178,10 @@ class OperationalEventBase(BaseModel):
     treatment_days: Optional[int] = None
     destination_farm_id: Optional[int] = None
     destination_plant_id: Optional[int] = None
+    #: `DEC-11` · `RR-40`: la **planta incubadora** destino del despacho de huevos. Durante la
+    #: transición el despacho que trae su incubadora en `hatchery_params[0].incubator_id` deriva
+    #: y guarda esta planta (`destino_del_despacho_de_huevos`).
+    destination_hatchery_id: Optional[int] = None
     transport_id: Optional[int] = None
     sample_size: Optional[int] = None
     extra_data: Optional[dict] = None
@@ -264,6 +268,9 @@ class OperationalEventUpdate(BaseModel):
     treatment_days: Optional[int] = None
     destination_farm_id: Optional[int] = None
     destination_plant_id: Optional[int] = None
+    #: `DEC-11`: editable; en la edición solo se verifica la pertenencia de la planta (`BR-07`),
+    #: porque `RR-40` y `RR-41` no son retroactivas — como `RR-37`.
+    destination_hatchery_id: Optional[int] = None
     transport_id: Optional[int] = None
     sample_size: Optional[int] = None
     extra_data: Optional[dict] = None
@@ -299,6 +306,13 @@ class OperationalEventRead(OperationalEventBase):
     #: `HS1-A1` (`GA-UAT-HATCHERY-S1`): el `bird_type` del lote en texto, para que el
     #: consumidor distinga un evento de planta incubadora sin traducir ids.
     lot_bird_type: Optional[str] = None
+    #: `DEC-11` · `RR-40`: la **planta incubadora destino** de un despacho de huevos, deducida al
+    #: leer (`operations.enrichment.anotar_nombres`, con el único helper
+    #: `destino_del_despacho_de_huevos`): la columna si la declara y, si no, la planta de la
+    #: incubadora que el formato transitorio guardó en `hatchery_params[0].incubator_id`. No se
+    #: persiste ni reescribe ningún registro histórico.
+    planta_destino: Optional[int] = None
+    planta_destino_nombre: Optional[str] = None
     registered_by_name: Optional[str] = None
     model_config = {"from_attributes": True}
 

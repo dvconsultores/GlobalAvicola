@@ -23,7 +23,8 @@ from sqlalchemy import and_, or_, select
 from ..auth.models import User
 from ..masters.models import Farm, Hatchery, Hatcher, House, Incubator, Lot
 
-__all__ = ["anotar_nombres", "anotar_nombres_de_lotes", "predicado_de_granja", "ubicacion_de_lote"]
+__all__ = ["anotar_nombres", "anotar_nombres_de_lotes", "destino_del_despacho_de_huevos",
+           "predicado_de_granja", "ubicacion_de_lote"]
 
 #: Operaciones de la etapa incubadora: ocurren en la planta aunque el lote sea de otra cadena.
 #: Los parámetros de incubadora por sí solos no bastan: `egg_dispatch` guarda en ellos la
@@ -43,6 +44,25 @@ def _ids(valores) -> list[int]:
 def _valor(enum_o_texto):
     """Valor plano de un enum (`str, Enum`) o el propio texto."""
     return getattr(enum_o_texto, "value", enum_o_texto)
+
+
+def destino_del_despacho_de_huevos(destination_hatchery_id: int | None,
+                                   incubator_id: int | None,
+                                   planta_de_la_incubadora: int | None) -> int | None:
+    """`DEC-11` · `RR-40`: la planta incubadora destino **efectiva** de un despacho de huevos.
+
+    Helpers **puro** —no consulta ni escribe— y único: lo usan el alta (para guardar la
+    columna) y la lectura (`anotar_nombres`, para los campos `planta_destino*`). Manda la
+    columna `destination_hatchery_id` cuando el despacho la declara; si no, la planta de la
+    incubadora que el formato transitorio guardó en `hatchery_params[0].incubator_id`, que
+    quien llama resuelve (`planta_de_la_incubadora`). Sin ninguna de las dos, `None`: no se
+    inventa una planta ni se reescribe ningún registro histórico.
+    """
+    if destination_hatchery_id is not None:
+        return destination_hatchery_id
+    if incubator_id is None:
+        return None
+    return planta_de_la_incubadora
 
 
 def predicado_de_granja(farm_id: int):
@@ -94,13 +114,15 @@ def _maquina(incubadoras, nacedoras, incubator_id, hatcher_id) -> tuple[str | No
     return None, None
 
 async def anotar_nombres(db, eventos: list) -> None:
-    """Anota `lot_code`, `lot_bird_type`, `farm_name`, `house_name` y `registered_by_name`.
+    """Anota `lot_code`, `lot_bird_type`, `farm_name`, `house_name`, `planta_destino*` y `registered_by_name`.
 
     `lot_bird_type` es el `bird_type` del lote en texto (o `None`). En los eventos de
     incubadora el nombre de la planta y el de la máquina salen del propio evento
     (`HatcheryParams`), de sus `farm_id`/`house_id` o, en su defecto, de la apertura del
     lote. `registered_by_name` es "nombre apellidos" y cae al usuario cuando no hay nombre
-    declarado (hay cuentas técnicas que no lo tienen).
+    declarado (hay cuentas técnicas que no lo tienen). `planta_destino` y
+    `planta_destino_nombre` son el destino de un despacho de huevos (`DEC-11`), leído con
+    `destino_del_despacho_de_huevos`.
     """
     if not eventos:
         return
@@ -155,6 +177,8 @@ async def anotar_nombres(db, eventos: list) -> None:
         + [h for (_nombre, h) in incubadoras.values()]
         + [h for (_nombre, h) in nacedoras.values()]
         + [a[0] for a in aperturas.values()]
+        # `DEC-11`: la planta destino que declara el despacho de huevos, para su nombre.
+        + [getattr(ev, "destination_hatchery_id", None) for ev in eventos]
     ))
 
     farm_ids = _ids(
@@ -186,6 +210,16 @@ async def anotar_nombres(db, eventos: list) -> None:
         ev.lot_code = codigos.get(getattr(ev, "lot_id", None))
         ev.lot_bird_type = lot[3] if lot else None
         ev.registered_by_name = usuarios.get(getattr(ev, "registered_by_id", None))
+        # `DEC-11` · `RR-40`: la planta destino del despacho de huevos, en lectura. Manda la
+        # columna; si el despacho no la declara —el formato transitorio guardó la máquina en
+        # `hatchery_params[0]`— se deduce la planta de esa incubadora. No se escribe nada.
+        incub_id_despacho = params[1] if params else None
+        ev.planta_destino = (
+            destino_del_despacho_de_huevos(
+                getattr(ev, "destination_hatchery_id", None), incub_id_despacho,
+                incubadoras.get(incub_id_despacho, (None, None))[1])
+            if _valor(getattr(ev, "event_type", None)) == "egg_dispatch" else None)
+        ev.planta_destino_nombre = plantas.get(ev.planta_destino)
 
         es_planta = (
             ev.lot_bird_type == TIPO_DE_AVE_PLANTA

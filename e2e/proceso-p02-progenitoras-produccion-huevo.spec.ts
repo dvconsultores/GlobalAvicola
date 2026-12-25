@@ -15,8 +15,8 @@
  */
 import { test, expect } from '@playwright/test'
 import {
-  API, cabeceraAdmin, cabeceraAdminEnOtraEmpresa, cabeceraAprobador, cabeceraOtraEmpresa, crearEscenario, crearMaestros,
-  empresaActiva, hoy, registrar, saldoDeHuevos,
+  API, cabeceraAdmin, cabeceraAdminEnOtraEmpresa, cabeceraAprobador, cabeceraOtraEmpresa, crearEscenario,
+  crearGranjaDestino, crearMaestros, empresaActiva, hoy, registrar, saldoDeHuevos,
 } from '../test-support/e2e-api'
 
 const P = 'P02'
@@ -49,9 +49,14 @@ test.describe('P-02 · Progenitoras — producción de huevo', () => {
     })
     expect(clasificacion.status(), await clasificacion.text()).toBe(201)
 
+    // `DEC-11` · `RR-40`: el despacho declara su destino —una granja de la empresa distinta
+    // de la del lote—, que es lo único que la regla exige aquí: el proceso certifica el saldo,
+    // no el emparejamiento generacional (`P-10`).
+    const destino = await crearGranjaDestino(request, cab, P)
     const despacho = await registrar(request, cab, {
       lot_id: esc.lotId, farm_id: esc.farmId, house_id: esc.houseId,
       event_type: 'egg_dispatch', event_date: hoy(),
+      destination_farm_id: destino,
       egg_movements: [{ egg_type: 'fertile', quantity: 700 }],
     })
     expect(despacho.status(), await despacho.text()).toBe(201)
@@ -68,6 +73,7 @@ test.describe('P-02 · Progenitoras — producción de huevo', () => {
     const cab = await cabeceraAdmin(request)
     const esc = await crearEscenario(request, cab, P, TIPO)
     const m = await crearMaestros(request, cab, P)
+    const destino = await crearGranjaDestino(request, cab, P)
     const comun = { lot_id: esc.lotId, farm_id: esc.farmId, house_id: esc.houseId, event_date: hoy() }
 
     // Población de partida: sin aves no hay mortalidad, descarte ni salida.
@@ -87,7 +93,7 @@ test.describe('P-02 · Progenitoras — producción de huevo', () => {
       ['cull_recording', { cull_cause_id: m.causaDescarteId, bird_movements: [{ sex: 'male', quantity: 8 }] }],
       ['egg_collection', { egg_movements: [{ egg_type: 'fertile', quantity: 900 }, { egg_type: 'dirty', quantity: 40 }] }],
       ['egg_classification', { egg_movements: [{ egg_type: 'fertile', quantity: 900, classification_date: hoy() }] }],
-      ['egg_dispatch', { egg_movements: [{ egg_type: 'fertile', quantity: 600 }] }],
+      ['egg_dispatch', { destination_farm_id: destino, egg_movements: [{ egg_type: 'fertile', quantity: 600 }] }],
       ['bird_exit', { bird_movements: [{ sex: 'mixed', quantity: 100 }] }],
     ]
 
@@ -112,9 +118,13 @@ test.describe('P-02 · Progenitoras — producción de huevo', () => {
       egg_movements: [{ egg_type: 'fertile', quantity: 100 }],
     })
 
+    // El destino va declarado para que la regla que decide sea `BR-02` y no `RR-40`: sin él,
+    // el rechazo hablaría del destino y el saldo quedaría sin probar.
+    const destino = await crearGranjaDestino(request, cab, P)
     const exceso = await registrar(request, cab, {
       lot_id: esc.lotId, farm_id: esc.farmId, house_id: esc.houseId,
       event_type: 'egg_dispatch', event_date: hoy(),
+      destination_farm_id: destino,
       egg_movements: [{ egg_type: 'fertile', quantity: 101 }],
     })
     expect(exceso.status()).toBe(400)
@@ -135,9 +145,13 @@ test.describe('P-02 · Progenitoras — producción de huevo', () => {
       egg_movements: [{ egg_type: 'fertile', quantity: 50 }],
     })
 
+    // El destino va declarado para que lo que se mida sea la cantidad sin significado, no la
+    // ausencia de destino (`RR-40`).
+    const destino = await crearGranjaDestino(request, cab, P)
     const cero = await registrar(request, cab, {
       lot_id: esc.lotId, farm_id: esc.farmId, house_id: esc.houseId,
       event_type: 'egg_dispatch', event_date: hoy(),
+      destination_farm_id: destino,
       egg_movements: [{ egg_type: 'fertile', quantity: 0 }],
     })
     // El saldo no puede moverse, se acepte o se rechace el registro.

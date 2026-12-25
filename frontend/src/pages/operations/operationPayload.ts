@@ -355,6 +355,41 @@ export function errorDePlantaDelLote(datos: {
   return null
 }
 
+// ============================================================
+// `DEC-11` / `DEC-10` (ratificadas el 23-12-2026) · `RR-40` / `RR-41` — el destino del despacho
+// de huevos
+// ============================================================
+
+/**
+ * `DEC-11` / `DEC-10` · `RR-40` / `RR-41`: el despacho de huevos declara su destino —planta
+ * incubadora (`destination_hatchery_id`), granja (`destination_farm_id`) o, por el formato
+ * anterior, la incubadora de la primera fila de `hatchery_params`— y, cuando el destino es una
+ * planta incubadora, el transporte es obligatorio (`RR-41`). Espejo en cliente de las
+ * validaciones del servidor: sin destino no hay despacho que describir; con planta, sin
+ * transporte tampoco.
+ *
+ * Devuelve la clave i18n del mensaje ratificado, o `null` si el envío puede viajar. Ningún otro
+ * evento pasa por esta regla; el servidor sigue siendo la autoridad final.
+ */
+export function errorDeDestinoDeDespacho(
+  eventType: string | null | undefined,
+  valores: {
+    destination_hatchery_id?: number | null
+    destination_farm_id?: number | null
+    transport_id?: number | null
+    hatchery_params?: any[] | null
+  } | null | undefined,
+): string | null {
+  if (eventType !== 'egg_dispatch') return null
+  const incubadora = valores?.hatchery_params?.[0]?.incubator_id
+  const vaAPlanta = idDeclarado(valores?.destination_hatchery_id) || idDeclarado(incubadora)
+  if (!vaAPlanta && !idDeclarado(valores?.destination_farm_id)) {
+    return 'operations.dispatchDestinationRequired'
+  }
+  if (vaAPlanta && !idDeclarado(valores?.transport_id)) return 'operations.dispatchTransportRequired'
+  return null
+}
+
 /**
  * `RR-28`: ¿la inspección de granja trae algo sustantivo? Un valor numérico, una condición de cama,
  * notas, un equipo observado o una observación general. Los valores por defecto de la UI no cuentan.

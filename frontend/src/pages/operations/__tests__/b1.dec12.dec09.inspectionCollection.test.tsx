@@ -48,6 +48,8 @@ import { errorDeRecoleccionSinCantidad } from '../operationPayload'
 const LOTE_CON_GALPON = { id: 8, lot_code: 'L-GP-2099-02', farm_id: 1, house_id: 55, status: 'active' }
 const GALPON_55 = { id: 55, name: 'Galpón 55', farm_id: 1, capacity: 5000 }
 const FARM = { id: 1, name: 'Granja Norte', code: 'GN' }
+// `DEC-11`: planta incubadora destino del despacho de huevos.
+const PLANTA_NORTE = { id: 1, name: 'Planta Norte', code: 'PN' }
 
 if (!window.matchMedia) {
   // @ts-expect-error polyfill de prueba
@@ -65,6 +67,7 @@ beforeEach(() => {
     if (url.startsWith('/lots')) return Promise.resolve({ data: [LOTE_CON_GALPON] })
     if (url.startsWith('/masters/farms')) return Promise.resolve({ data: [FARM] })
     if (url.startsWith('/masters/houses')) return Promise.resolve({ data: [GALPON_55] })
+    if (url.startsWith('/masters/hatcheries')) return Promise.resolve({ data: [PLANTA_NORTE] })
     if (url.startsWith('/masters/transports')) {
       return Promise.resolve({ data: [{ id: 1, name: 'Camión', plate: 'ABC-123' }] })
     }
@@ -373,6 +376,31 @@ const elegirEnSelector = async (boton: RegExp, opcion: RegExp) => {
   fireEvent.click(opciones[0])
 }
 
+/**
+ * `DEC-11` / `DEC-10` (`RR-40` / `RR-41`): el despacho de huevos declara su destino. El tipo de
+ * destino es un `<select>` sin `name`, y los selectores de destino comparten placeholder con los
+ * de la etapa; ambos se ubican por su etiqueta.
+ */
+const elegirTipoDeDestino = async (opcion: RegExp) => {
+  const etiqueta = await screen.findByText(/^Tipo de destino$/)
+  const select = etiqueta.parentElement?.querySelector('select') as HTMLSelectElement | null
+  expect(select, 'selector «Tipo de destino»').toBeTruthy()
+  const elegida = Array.from(select!.options).find((o) => opcion.test((o.textContent || '').trim()))
+  expect(elegida, `opción ${opcion}`).toBeTruthy()
+  fireEvent.change(select!, { target: { value: elegida!.value } })
+}
+
+const elegirEnSelectorDeEtiqueta = async (etiqueta: RegExp, opcion: RegExp) => {
+  const label = Array.from(document.querySelectorAll('label'))
+    .find((l) => etiqueta.test((l.textContent || '').trim()))
+  expect(label, `etiqueta ${etiqueta}`).toBeTruthy()
+  const boton = label!.parentElement?.querySelector('button')
+  expect(boton, `selector de «${etiqueta}»`).toBeTruthy()
+  fireEvent.click(boton!)
+  const opciones = await screen.findAllByRole('button', { name: opcion })
+  fireEvent.click(opciones[0])
+}
+
 const abrirEvento = async (etapa: RegExp, evento: RegExp) => {
   fireEvent.click(await screen.findByRole('button', { name: etapa }))
   fireEvent.click(await screen.findByRole('button', { name: evento }))
@@ -394,6 +422,19 @@ const intentarGuardarYVerMensaje = async (clave: string) => {
 
 const clavesDeTransporte = (payload: any) =>
   Object.keys(payload?.extra_data || {}).filter((k) => k.startsWith('transport_'))
+
+/**
+ * `DEC-11` / `DEC-10` (`RR-40` / `RR-41`): el despacho de huevos declara su destino. Hacia planta
+ * incubadora el transporte es obligatorio (`RR-41`); estos casos ya lo eligen.
+ */
+const despachoAPlantaConTransporte = async () => {
+  montar()
+  await abrirEvento(/Progenitoras — Producción/, /egg_dispatch/)
+  await elegirEnSelector(/Seleccionar lote/, /L-GP-2099-02/)
+  await elegirTipoDeDestino(/^Planta incubadora$/)
+  await elegirEnSelectorDeEtiqueta(/^Planta incubadora destino \*$/, /Planta Norte/)
+  await elegirEnSelector(/Seleccionar transporte/, /ABC-123/)
+}
 
 describe('DEC-12 · salida de aves y despacho de huevos (transporte opcional)', () => {
   const salidaConTransporte = async () => {
@@ -426,20 +467,14 @@ describe('DEC-12 · salida de aves y despacho de huevos (transporte opcional)', 
   })
 
   it('DEC12-21 · despacho sin tocar la inspección ⇒ no viaja ninguna clave transport_*', async () => {
-    montar()
-    await abrirEvento(/Progenitoras — Producción/, /egg_dispatch/)
-    await elegirEnSelector(/Seleccionar lote/, /L-GP-2099-02/)
-    await elegirEnSelector(/Seleccionar transporte/, /ABC-123/)
+    await despachoAPlantaConTransporte()
     const payload = await guardar()
     expect(payload.transport_id).toBe(1)
     expect(clavesDeTransporte(payload)).toEqual([])
   })
 
   it('DEC12-22 · despacho con un categórico elegido ⇒ la clave viaja', async () => {
-    montar()
-    await abrirEvento(/Progenitoras — Producción/, /egg_dispatch/)
-    await elegirEnSelector(/Seleccionar lote/, /L-GP-2099-02/)
-    await elegirEnSelector(/Seleccionar transporte/, /ABC-123/)
+    await despachoAPlantaConTransporte()
     cambio('extra_data.transport_cage_condition', 'good')
     const payload = await guardar()
     expect(payload.extra_data.transport_cage_condition).toBe('good')
@@ -526,10 +561,7 @@ describe('DEC-12 · borrar el último parámetro escrito no declara una inspecci
   })
 
   it('DEC12-30 · despacho de huevos: temperatura 22 borrada ⇒ POST sin claves transport_* y sin bloqueo', async () => {
-    montar()
-    await abrirEvento(/Progenitoras — Producción/, /egg_dispatch/)
-    await elegirEnSelector(/Seleccionar lote/, /L-GP-2099-02/)
-    await elegirEnSelector(/Seleccionar transporte/, /ABC-123/)
+    await despachoAPlantaConTransporte()
     escribirYborrar('extra_data.transport_temperature', '22')
     const payload = await guardar()
     expect(payload.transport_id).toBe(1)

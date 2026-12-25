@@ -130,6 +130,21 @@ async def _lote_con_huevos(client, headers, marca: str, cantidad: int = 100) -> 
     return lote
 
 
+async def _granja_destino(client, headers) -> int:
+    """Una granja destino **propia** del caso, sin ninguna recepción (`RR-40` exige destino).
+
+    No se usa ninguna granja sembrada —compartida con el resto de la suite—: un despacho
+    hacia una granja ajena compite con los de otros archivos en el emparejamiento
+    despacho↔recepción. Sin recepciones en un lote de esta granja no hay vínculo automático.
+    """
+    r = await client.post("/api/v1/masters/farms", headers=headers, json={
+        "name": f"DEC12 Granja destino {uuid.uuid4().hex[:6].upper()}",
+        "code": f"DEC12-DEST-{uuid.uuid4().hex[:8].upper()}",
+    })
+    assert r.status_code in (200, 201), r.text
+    return r.json()["id"]
+
+
 async def _alta_con_inspeccion(client, headers, via: str, valores: dict | None,
                                marca: str = "DEC12"):
     """Alta de una de las tres vías con la inspección indicada; `None` = **sin** inspección."""
@@ -141,7 +156,8 @@ async def _alta_con_inspeccion(client, headers, via: str, valores: dict | None,
         cuerpo = {"lot_id": lote, "bird_movements": [{"sex": "mixed", "quantity": 5}]}
     else:  # egg_dispatch
         lote = await _lote_con_huevos(client, headers, marca)
-        cuerpo = {"lot_id": lote, "egg_movements": [{"egg_type": "fertile", "quantity": 10}]}
+        cuerpo = {"lot_id": lote, "egg_movements": [{"egg_type": "fertile", "quantity": 10}],
+                  "destination_farm_id": await _granja_destino(client, headers)}
     if valores is not None:
         cuerpo["extra_data"] = _extra_de_inspeccion(valores)
     return await _alta_ubicacion(client, headers, via, **cuerpo)

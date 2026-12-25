@@ -7,6 +7,7 @@ UNKNOWN, y ningún evento con fecha ≤ corte entra en un lote migrado.
 from __future__ import annotations
 
 import sys
+import uuid
 from pathlib import Path
 
 import pytest
@@ -103,8 +104,15 @@ async def test_breeder_cria_y_produccion(auth_headers, http_client, seeded_ids):
     r = await _evento(http_client, auth_headers, lot_id=prod, event_type="egg_collection", event_date=recent_event_date(),
                       farm_id=ids["farm_id"], house_id=ids["house_id"], egg_movements=[{"egg_type": "fertile", "quantity": 8000}])
     assert r.status_code == 201, r.text
+    # `RR-40`: el alta del despacho declara destino. Granja propia del caso y sin recepciones:
+    # el vínculo automático exige una recepción en un lote de la granja declarada.
+    destino = await http_client.post("/api/v1/masters/farms", headers=auth_headers, json={
+        "company_id": seeded_ids["company_id"], "name": "CUT2 Granja destino despacho",
+        "code": f"CUT2-DEST-{uuid.uuid4().hex[:6]}"})
+    assert destino.status_code in (200, 201), destino.text
     r = await _evento(http_client, auth_headers, lot_id=prod, event_type="egg_dispatch", event_date=recent_event_date(),
-                      farm_id=ids["farm_id"], house_id=ids["house_id"], egg_movements=[{"egg_type": "fertile", "quantity": 5000}])
+                      farm_id=ids["farm_id"], house_id=ids["house_id"], destination_farm_id=destino.json()["id"],
+                      egg_movements=[{"egg_type": "fertile", "quantity": 5000}])
     assert r.status_code == 201, r.text
     f = await _fila(http_client, auth_headers, b, prod)
     assert f["post"]["eggs_collected"] == 8000 and f["post"]["eggs_dispatched"] == 5000

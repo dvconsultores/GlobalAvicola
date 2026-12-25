@@ -1628,3 +1628,35 @@ async def validate_equipos_de_incubacion(db: AsyncSession, hatchery_params=None)
             if p.hatchery_id is not None and fila[0] != p.hatchery_id:
                 raise BusinessRuleViolation(
                     f"La {etiqueta} no pertenece a la planta seleccionada", "BR-07")
+
+
+#: `DEC-11` / `DEC-10` (ratificadas): el destino del despacho de huevos es una **planta**
+#: incubadora (`operational_events.destination_hatchery_id`), y despachar a planta obliga a
+#: declarar el transporte. Los mensajes se leen en el formulario, junto al dato; el
+#: identificador de la regla viaja solo en `BusinessRuleViolation`.
+MENSAJE_DESPACHO_SIN_DESTINO = "Indique el destino del despacho de huevos"
+MENSAJE_TRANSPORTE_OBLIGATORIO_EN_DESPACHO = (
+    "El transporte es obligatorio cuando los huevos se despachan a una planta incubadora")
+
+
+def exigir_destino_y_transporte_del_despacho(destination_hatchery_id, incubator_id,
+                                            destination_farm_id, transport_id) -> None:
+    """`DEC-11` / `DEC-10` · `RR-40` y `RR-41`: el destino del despacho y su transporte.
+
+    Dos reglas, en este orden, y solo para el **alta**:
+
+    (a) `RR-40`: el despacho declara a dónde va. Vale cualquiera de los tres destinos que el
+        contrato admite —la planta (`destination_hatchery_id`), la máquina de la incubadora
+        del formato anterior (`incubator_id`, todavía aceptado en la transición) o la granja
+        (`destination_farm_id`)—; sin ninguno de los tres el despacho no dice nada;
+    (b) `RR-41`: si el destino efectivo es una **planta** —`destination_hatchery_id` o la
+        máquina que la representa en el formato anterior— el transporte es obligatorio.
+
+    **No es retroactiva**: se evalúa solo al crear el evento; la edición (`PUT`) no la
+    reevalúa, de modo que un despacho histórico guardado sin destino ni transporte sigue
+    siendo editable en sus demás campos.
+    """
+    if destination_hatchery_id is None and incubator_id is None and destination_farm_id is None:
+        raise BusinessRuleViolation(MENSAJE_DESPACHO_SIN_DESTINO, "RR-40")
+    if (destination_hatchery_id is not None or incubator_id is not None) and transport_id is None:
+        raise BusinessRuleViolation(MENSAJE_TRANSPORTE_OBLIGATORIO_EN_DESPACHO, "RR-41")

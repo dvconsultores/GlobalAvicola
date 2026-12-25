@@ -80,6 +80,31 @@ const elegirEnSelector = async (boton: RegExp, opcion: RegExp, indice = 0) => {
   fireEvent.click(opciones[0])
 }
 
+/**
+ * `DEC-11` / `DEC-10` (`RR-40` / `RR-41`): el despacho de huevos declara su destino. El tipo de
+ * destino es un `<select>` sin `name`, y los selectores de destino comparten placeholder con los
+ * de la etapa; ambos se ubican por su etiqueta.
+ */
+const elegirTipoDeDestino = async (opcion: RegExp) => {
+  const etiqueta = await screen.findByText(/^Tipo de destino$/)
+  const select = etiqueta.parentElement?.querySelector('select') as HTMLSelectElement | null
+  expect(select, 'selector «Tipo de destino»').toBeTruthy()
+  const elegida = Array.from(select!.options).find((o) => opcion.test((o.textContent || '').trim()))
+  expect(elegida, `opción ${opcion}`).toBeTruthy()
+  fireEvent.change(select!, { target: { value: elegida!.value } })
+}
+
+const elegirEnSelectorDeEtiqueta = async (etiqueta: RegExp, opcion: RegExp) => {
+  const label = Array.from(document.querySelectorAll('label'))
+    .find((l) => etiqueta.test((l.textContent || '').trim()))
+  expect(label, `etiqueta ${etiqueta}`).toBeTruthy()
+  const boton = label!.parentElement?.querySelector('button')
+  expect(boton, `selector de «${etiqueta}»`).toBeTruthy()
+  fireEvent.click(boton!)
+  const opciones = await screen.findAllByRole('button', { name: opcion })
+  fireEvent.click(opciones[0])
+}
+
 const abrirEvento = async (etapa: RegExp, evento: RegExp) => {
   fireEvent.click(await screen.findByRole('button', { name: etapa }))
   fireEvent.click(await screen.findByRole('button', { name: evento }))
@@ -176,6 +201,11 @@ describe('R-190 · galpón del evento en location_events (sin recepción)', () =
     await abrirEvento(/Progenitoras — Producción/, /egg_dispatch/)
     await elegirEnSelector(/Seleccionar lote/, /L-GP-2099-01/)
     await elegirEnSelector(/Galpón del evento/, /Galpón 1/)
+    // `DEC-11` / `DEC-10` (`RR-40` / `RR-41`): el despacho de huevos ahora declara su destino. Se
+    // elige «Otro destino (granja)» con la granja del catálogo —hacia granja el transporte sigue
+    // siendo opcional— para que el caso siga mirando el `house_id` derivado del selector.
+    await elegirTipoDeDestino(/Otro destino \(granja\)/)
+    await elegirEnSelectorDeEtiqueta(/^Granja destino \*$/, /Granja Norte/)
     const payload = await guardar()
     expect(payload.house_id).toBe(11)
   })

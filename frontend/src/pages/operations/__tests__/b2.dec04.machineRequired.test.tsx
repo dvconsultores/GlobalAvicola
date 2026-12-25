@@ -211,6 +211,25 @@ const elegirEnSelector = async (boton: RegExp, opcion: RegExp) => {
   fireEvent.click(opciones[0])
 }
 
+/**
+ * `DEC-11` / `DEC-10` (`RR-40` / `RR-41`): el selector del destino del despacho de huevos se ubica
+ * por su etiqueta —su placeholder coincide con el de los selectores de la etapa—.
+ */
+const selectorDeEtiqueta = (etiqueta: RegExp): HTMLElement => {
+  const label = Array.from(document.querySelectorAll('label'))
+    .find((l) => etiqueta.test((l.textContent || '').trim()))
+  expect(label, `etiqueta ${etiqueta}`).toBeTruthy()
+  const boton = label!.parentElement?.querySelector('button')
+  expect(boton, `selector de «${etiqueta}»`).toBeTruthy()
+  return boton as HTMLElement
+}
+
+const elegirEnSelectorDeEtiqueta = async (etiqueta: RegExp, opcion: RegExp) => {
+  fireEvent.click(selectorDeEtiqueta(etiqueta))
+  const opciones = await screen.findAllByRole('button', { name: opcion })
+  fireEvent.click(opciones[0])
+}
+
 const abrirEvento = async (etapa: RegExp, evento: RegExp) => {
   fireEvent.click(await screen.findByRole('button', { name: etapa }))
   fireEvent.click(await screen.findByRole('button', { name: evento }))
@@ -305,11 +324,17 @@ describe('DEC-04 · transferencia a nacedora exige nacedora', () => {
 })
 
 describe('DEC-04 · ningún otro evento cambia', () => {
-  it('DEC04-14 · despacho de huevos sin «Incubadora destino» sigue enviándose', async () => {
+  it('DEC04-14 · el despacho de huevos con destino declarado se envia sin incubator_id', async () => {
     montar()
     await abrirEvento(/Progenitoras — Producción/, /egg_dispatch/)
     await elegirEnSelector(/Seleccionar lote/, /L-GP-2099-02/)
+    // `DEC-11`: el despacho declara su destino en `destination_hatchery_id` (planta incubadora)
+    // con transporte obligatorio (`RR-41`); la máquina de la planta ya no es un destino posible,
+    // por lo que `hatchery_params` no lleva `incubator_id`.
+    await elegirEnSelectorDeEtiqueta(/^Planta incubadora destino/, /Planta Norte/)
+    await elegirEnSelector(/Seleccionar transporte/, /ABC-123/)
     const payload = await guardar()
+    expect(payload.destination_hatchery_id).toBe(1)
     expect(JSON.stringify(payload.hatchery_params ?? [])).not.toContain('incubator_id')
   })
 
@@ -338,10 +363,22 @@ describe('DEC-04 · marca visual de obligatorio (convención del formulario)', (
     expect(marca?.textContent).toBe(' *')
   })
 
-  it('DEC04-18 · el despacho de huevos NO marca «Incubadora destino» (sigue opcional)', async () => {
+  it('DEC04-18 · el despacho de huevos ya no ofrece una maquina como destino: la etiqueta es «Planta incubadora destino»', async () => {
     montar()
     await abrirEvento(/Progenitoras — Producción/, /egg_dispatch/)
-    expect(etiquetaConMarca(/^Incubadora destino$/), 'etiqueta sin asterisco').toBeTruthy()
-    expect(etiquetaConMarca(/^Incubadora destino \*/)).toBeFalsy()
+    // `DEC-11`: el destino es una PLANTA incubadora obligatoria (`RR-40`), no una máquina de la
+    // planta; la etiqueta del antiguo selector de máquina ya no existe.
+    const etiqueta = etiquetaConMarca(/^Planta incubadora destino \*/)
+    expect(etiqueta, 'etiqueta «Planta incubadora destino *»').toBeTruthy()
+    expect(etiqueta!.querySelector('span[aria-hidden="true"]')?.textContent).toBe(' *')
+    expect(etiquetaConMarca(/^Incubadora destino/), 'sin etiqueta de máquina').toBeFalsy()
+
+    // Las opciones del selector son las plantas del catálogo, no las máquinas de la planta.
+    fireEvent.click(selectorDeEtiqueta(/^Planta incubadora destino/))
+    const opciones = (await screen.findAllByRole('button')).map((b) => (b.textContent || '').trim())
+    expect(opciones).toContain('Planta Norte (PN)')
+    expect(opciones).toContain('Planta Sur (PS)')
+    expect(opciones.some((t) => /Incubadora (Uno|Sur)|Nacedora Uno/.test(t)),
+      'ninguna máquina como destino').toBe(false)
   })
 })

@@ -120,6 +120,13 @@ class OperationalEvent(Base):
     treatment_days: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
     destination_farm_id: Mapped[Optional[int]] = mapped_column(Integer, ForeignKey("farms.id"), nullable=True)
     destination_plant_id: Mapped[Optional[int]] = mapped_column(Integer, ForeignKey("processing_plants.id"), nullable=True)
+    # `DEC-11` · `RR-40`: la **planta incubadora** destino del despacho de huevos (`hatcheries`),
+    # que no es la planta de beneficio de `destination_plant_id` ni una granja. Nula en todo el
+    # histórico: los despachos que guardaron una máquina en `hatchery_params[0].incubator_id` se
+    # leen deduciendo su planta, sin reescribirlos (`destino_del_despacho_de_huevos`).
+    destination_hatchery_id: Mapped[Optional[int]] = mapped_column(
+        Integer, ForeignKey("hatcheries.id"), nullable=True, index=True
+    )
     transport_id: Mapped[Optional[int]] = mapped_column(Integer, ForeignKey("transports.id"), nullable=True)
     sample_size: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
     extra_data: Mapped[Optional[dict]] = mapped_column(JSONB, nullable=True)

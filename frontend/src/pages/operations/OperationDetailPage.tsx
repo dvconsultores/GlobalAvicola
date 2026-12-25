@@ -281,6 +281,11 @@ export default function OperationDetailPage() {
  {event.house_name && (
  <div><dt className="text-slate-500">{etiquetaGalpon(t, event, 'common.house')}</dt><dd>{event.house_name}</dd></div>
  )}
+ {/* `DEC-11`: el destino del despacho de huevos (planta incubadora) por nombre cuando la lectura
+ lo trae. Sin destino declarado no se dibuja la fila. */}
+ {event.planta_destino_nombre && (
+ <div><dt className="text-slate-500">{t('operations.destinationHatchery', 'Planta incubadora destino')}</dt><dd>{event.planta_destino_nombre}</dd></div>
+ )}
  <div><dt className="text-slate-500">{t('common.version')}</dt><dd>v{event.version}</dd></div>
  <div className="col-span-2"><dt className="text-slate-500">{t('common.observations')}</dt><dd>{event.observations || '—'}</dd></div>
  {event.sap_document_ref && <div className="col-span-2"><dt className="text-slate-500">{t('operations.sapRef')}</dt><dd className="font-mono">{event.sap_document_ref}</dd></div>}

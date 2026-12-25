@@ -7,7 +7,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom'
 import { ChevronLeft, Plus, Trash2 } from 'lucide-react'
 import api from '../../services/api'
 import { useToast, getErrorMessage } from '../../components/Toast'
-import { serializarAlmacenamientoDeHuevos, serializarMovimientosDeAves, serializarMovimientosDeAlimento, serializarParamsDeIncubadora, identificadorDeOrdenSap, resolverUbicacionDelEvento, resolverStageDelAsistente, limpiarVacios, anclarCampoEnPrimeraFila, validarReglasDeNacimiento, validarObligatoriosDeOperacion, errorDeRecoleccionSinCantidad, errorDeMaquinaObligatoria, errorDePlantaDelLote } from './operationPayload'
+import { serializarAlmacenamientoDeHuevos, serializarMovimientosDeAves, serializarMovimientosDeAlimento, serializarParamsDeIncubadora, identificadorDeOrdenSap, resolverUbicacionDelEvento, resolverStageDelAsistente, limpiarVacios, anclarCampoEnPrimeraFila, validarReglasDeNacimiento, validarObligatoriosDeOperacion, errorDeRecoleccionSinCantidad, errorDeMaquinaObligatoria, errorDePlantaDelLote, errorDeDestinoDeDespacho } from './operationPayload'
 import { hoyISO } from '../../utils/dates'
 import { maquinasDeLaPlanta, maquinaCompatible } from './hatcheryMachines'
 import TransportInspectionFields from './TransportInspectionFields'
@@ -121,6 +121,8 @@ const operacionBase = z.object({
  treatment_days: z.number().optional(),
  destination_farm_id: z.number().optional(),
  destination_plant_id: z.number().optional(),
+ // `DEC-11`: la planta incubadora destino del despacho de huevos (destino tipado, no máquina).
+ destination_hatchery_id: z.number().optional(),
  transport_id: z.number().optional(),
  sample_size: z.number().optional(),
  water_liters: z.number().positive().optional(), // `GA-REM-021-A` · B05 (L, RR-11)
@@ -268,6 +270,10 @@ export default function OperationFormPage() {
  const [incubators, setIncubators] = useState<any[]>([])
  const [hatchers, setHatchers] = useState<any[]>([])
  const [hatcheries, setHatcheries] = useState<any[]>([])
+ // `DEC-11` / `DEC-10`: el tipo de destino del despacho de huevos es estado de la UI (no viaja al
+ // servidor). «Planta incubadora» escribe `destination_hatchery_id` y exige transporte (`RR-41`);
+ // «Otro destino (granja)» escribe `destination_farm_id` y deja el transporte opcional.
+ const [tipoDestinoDespacho, setTipoDestinoDespacho] = useState<'hatchery' | 'farm'>('hatchery')
 
  // `HAT-S2-05`: el catálogo de máquinas llega acotado por empresa; el selector debe mostrar
  // solo las máquinas de la planta elegida. Sin planta elegida no hay criterio: se listan todas.
@@ -607,6 +613,21 @@ export default function OperationFormPage() {
           setSubmitting(false)
           return
         }
+        // `DEC-11` / `DEC-10` (ratificadas el 23-12-2026) · `RR-40` / `RR-41`: el despacho de
+        // huevos declara su destino (planta incubadora o granja) y, si va a una planta
+        // incubadora, exige transporte. Espejo en cliente de las validaciones del servidor: se
+        // corta sin petición; el servidor sigue siendo la autoridad final.
+        const faltaDeDestino = errorDeDestinoDeDespacho(data.event_type, {
+          destination_hatchery_id: (data as any).destination_hatchery_id,
+          destination_farm_id: (data as any).destination_farm_id,
+          transport_id: (data as any).transport_id,
+          hatchery_params: data.hatchery_params as any,
+        })
+        if (faltaDeDestino) {
+          setUbicacionError(faltaDeDestino)
+          setSubmitting(false)
+          return
+        }
         setUbicacionError(null)
         void firstInspectedHouseId
  // Convert per-house inspection rows into inspection_details records with house_id
@@ -683,6 +704,12 @@ export default function OperationFormPage() {
  let paramsIncubadora = serializarParamsDeIncubadora(
  (data.hatchery_params || []).map(({ machine_type: _mt, ...hp }: any) => hp), // strip UI-only machine_type
  )
+ if (data.event_type === 'egg_dispatch') {
+ // `DEC-11`: el destino del despacho viaja en `destination_hatchery_id` / `destination_farm_id`;
+ // el formato anterior (`hatchery_params[0].incubator_id`) ya no se envía desde el formulario.
+ // Las demás filas de `hatchery_params` se conservan tal cual.
+ paramsIncubadora = paramsIncubadora.map(({ incubator_id: _inc, ...hp }: any) => hp)
+ }
  if (selectedHatcheryId && isHatcheryStage) {
  // `R-194` · B-22: la incubadora elegida viaja en la fila (`hatchery_id`); la tenencia la
  // verifica el servidor contra el catálogo de la empresa.
@@ -1321,25 +1348,60 @@ export default function OperationFormPage() {
 
  case 'egg_dispatch': {
  const transportId = watch('transport_id' as any)
+ // `DEC-11` / `DEC-10`: el destino es una PLANTA incubadora (por omisión) o una granja; la
+ // planta viaja en `destination_hatchery_id` y la granja en `destination_farm_id`. El formato
+ // anterior (`hatchery_params.0.incubator_id`, que listaba máquinas) ya no se envía.
+ const despachoAPlanta = tipoDestinoDespacho === 'hatchery'
  return (
  <div className="space-y-4">
  <p className="text-xs text-slate-500">{t('operations.eggDispatchHint', 'Registra el despacho de huevos a la incubadora con la orden de traslado SAP y los datos del transporte')}</p>
 
- {/* Incubator & Transport */}
- <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+ {/* Destination & Transport (`DEC-11` / `DEC-10` · `RR-40` / `RR-41`) */}
+ <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
  <div>
- <label className={lc}>{t('operations.destinationIncubator', 'Incubadora destino')}</label>
+ <label className={lc}>{t('operations.dispatchDestinationType', 'Tipo de destino')}</label>
+ <select
+ value={tipoDestinoDespacho}
+ onChange={(e) => {
+ const tipo = e.target.value === 'farm' ? 'farm' : 'hatchery'
+ setTipoDestinoDespacho(tipo)
+ // El destino del otro tipo deja de ser válido: se limpia para no declarar dos destinos.
+ if (tipo === 'farm') setValue('destination_hatchery_id' as any, undefined)
+ else setValue('destination_farm_id' as any, undefined)
+ }}
+ className={ic}
+ >
+ <option value="hatchery">{t('operations.dispatchDestinationPlant', 'Planta incubadora')}</option>
+ <option value="farm">{t('operations.dispatchDestinationOther', 'Otro destino (granja)')}</option>
+ </select>
+ </div>
+ {despachoAPlanta ? (
+ <div>
+ <label className={lc}>{t('operations.destinationHatchery', 'Planta incubadora destino')}{/*REQ*/}<span aria-hidden="true" className="text-red-500"> *</span></label>
  <SearchSelect
- value={watch('hatchery_params.0.incubator_id' as any) ?? ''}
- onChange={(v) => setValue('hatchery_params.0.incubator_id' as any, v ? Number(v) : undefined)}
- items={incubators}
- placeholder={t('operations.selectIncubator', 'Seleccionar incubadora...')}
+ value={watch('destination_hatchery_id' as any) ?? ''}
+ onChange={(v) => setValue('destination_hatchery_id' as any, v ? Number(v) : undefined)}
+ items={hatcheries}
+ placeholder={t('operations.selectHatchery', 'Seleccionar incubadora...')}
 
- renderLabel={(x: any) => `${x.name}${x.code ? ` (${x.code})` : ''}`}
+ renderLabel={(h: any) => `${h.name}${h.code ? ` (${h.code})` : ''}`}
  />
  </div>
+ ) : (
  <div>
- <label className={lc}>{t('operations.transport', 'Transporte')}</label>
+ <label className={lc}>{t('operations.destinationFarm', 'Granja destino')}{/*REQ*/}<span aria-hidden="true" className="text-red-500"> *</span></label>
+ <SearchSelect
+ value={watch('destination_farm_id' as any) ?? ''}
+ onChange={(v) => setValue('destination_farm_id' as any, v ? Number(v) : undefined)}
+ items={farms}
+ placeholder={t('operations.selectFarm', 'Seleccionar granja...')}
+
+ renderLabel={(f: any) => `${f.name}${f.code ? ` (${f.code})` : ''}`}
+ />
+ </div>
+ )}
+ <div>
+ <label className={lc}>{t('operations.transport', 'Transporte')}{despachoAPlanta && <span aria-hidden="true" className="text-red-500"> *</span>}</label>
  <SearchSelect
  value={transportId ?? ''}
  onChange={(v) => setValue('transport_id' as any, v ? Number(v) : undefined)}
