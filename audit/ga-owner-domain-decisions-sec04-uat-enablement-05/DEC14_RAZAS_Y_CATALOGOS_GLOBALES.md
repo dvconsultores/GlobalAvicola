@@ -1,15 +1,17 @@
 # DEC-14 · SEC-04-01 — Razas y catálogos globales de plataforma
 
-**Fecha:** 22-12-2026 · **Tarea:** GA-OWNER-DOMAIN-DECISIONS-SEC04-UAT-ENABLEMENT-05 · **Base:** `develop` `8e6070b` (pruebas en `543d833`; contención en `c5685c7`, pruebas y evidencia en `af0a403`; seguimiento de frontend en `9215a09`; C-3 en `ab05da2`) · **Estado:** `SEC04_01 = CONTAINED (C-1/C-2/C-3 aplicadas y seguimiento de frontend aplicado, DEC-14 pendiente)` · `DEC14 = PENDING_OWNER_DECISION`
+**Fecha:** 22-12-2026 · **Tarea:** GA-OWNER-DOMAIN-DECISIONS-SEC04-UAT-ENABLEMENT-05 · **Base:** `develop` `8e6070b` (pruebas en `543d833`; contención en `c5685c7`, pruebas y evidencia en `af0a403`; seguimiento de frontend en `9215a09`; C-3 en `ab05da2`) · **Estado:** `SEC04_01 = CLOSED (modelo A)` · `DEC14 = RATIFIED_MODEL_A (25-12-2026)`
 
 > Ninguna regla de dominio de este documento está ratificada. **La contención C-1 y C-2 sí fue autorizada por la propietaria el 22-12-2026 y está aplicada en `develop`** (sección 6); el 22-12-2026 se aplicaron además, sin necesidad de ratificación de dominio, **C-3** (`ab05da2`) y el **seguimiento en frontend** (`9215a09`). No se tocó la base de datos ni producción; no hay migraciones ni cambio de esquema. Lo único que sigue pendiente es el modelo definitivo A/B/C.
+>
+> **Ratificación del 25-12-2026 — DEC-14 = MODELO A.** La responsable técnica instruyó el 25-12-2026 ratificar, para cada ficha, **la opción recomendada de la ficha, sin volver a preguntar**. La recomendación de la sección 5 para DEC-14 es «**A si ninguna empresa necesita razas propias; C si alguna sí**», y **no consta ningún requisito de razas propias por empresa —ni en el repositorio ni en las especificaciones— ni el cliente ha pedido ninguna**. Por tanto se **RATIFICA el MODELO A**: las razas (`breeds`) y las fases productivas (`productive_phases`) son **catálogos de plataforma, de solo lectura para las empresas**, administrados únicamente por la autoridad global; las fases productivas siguen siendo de plataforma en cualquier caso. Este modelo es **exactamente el ya implementado y probado** por la contención C-1 (`c5685c7`), C-2, C-3 (`ab05da2`) y el seguimiento de frontend (`9215a09`): **no hay cambio de código ni migración** (la cabeza Alembic sigue en `k6f7a8b9c0d1`, rutas 244, tablas 65). Verificación de cierre sobre `HEAD` `5cb6015be20f7bb1cd4dc93f105165639f146329`: `test_sec04_01_shared_catalogs_05.py` + `test_sec04_01_c3_lot_breed_05.py` + `test_tenancy_catalog_matrix_05.py` = **117 passed** (`S30-dec14-modeloA-verificacion.log`). Con ello **`SEC04_01` pasa de `CONTAINED` a `CLOSED (modelo A)`**. Reservas registradas, **no bloqueantes**, al final de este documento y en la sección 8.
 
 ## 1. Resumen para la propietaria
 
 - **Qué pasa hoy.** Las razas (por ejemplo «Ross 308») y las fases productivas son catálogos **compartidos por todas las empresas**: no pertenecen a ninguna. Pero el sistema trata su edición como la de cualquier otro maestro: **cualquier rol de empresa con permiso de maestros puede crear, renombrar o dar de baja una raza o una fase y el cambio lo ven todas las empresas**.
 - **Qué NO pasa.** No se encontró lectura de datos sensibles de otra empresa por esta vía: lo único que viaja es el número de la línea genética a la que está ligada una raza. Las líneas genéticas, proveedores, vacunas, granjas, etc. sí están aislados (matriz de 86 casos en verde).
 - **Gravedad.** **Alta en integridad y disponibilidad entre empresas** (escritura sobre un dato que usan todas); **baja en confidencialidad**. Exige estar autenticado y tener un rol con permiso de maestros: no es explotable de forma anónima. No hay evidencia de que haya ocurrido.
-- **Qué se necesita.** (1) Una decisión de dominio (DEC-14): ¿las razas son solo de plataforma, o cada empresa puede tener las suyas? (2) Autorización para una **contención mínima** que no espere a esa decisión (sección 6) — **ya autorizada y aplicada el 22-12-2026**.
+- **Qué se necesita.** (1) Una decisión de dominio (DEC-14): ¿las razas son solo de plataforma, o cada empresa puede tener las suyas? — **resuelta el 25-12-2026: modelo A** —; (2) Autorización para una **contención mínima** que no espere a esa decisión (sección 6) — **ya autorizada y aplicada el 22-12-2026**.
 
 ## 2. Qué se investigó y qué se encontró (con evidencia)
 
@@ -40,7 +42,7 @@ Seis casos de **control** pasaban ya (un rol de solo lectura recibe 403 al escri
 
 ## 4. Clasificación
 
-`SEC04_01_CLASSIFICATION = ALTA (integridad y disponibilidad entre empresas) · BAJA (confidencialidad)` · `GLOBAL_OR_TENANT_CATALOG = GLOBAL por diseño documentado, tratado como de empresa por el código de escritura hasta la contención` · `CROSS_TENANT_READ = PERMITIDA por diseño (catálogo compartido), sin datos sensibles` · `CROSS_TENANT_WRITE = EXPLOTABLE (demostrada) y CERRADA por C-1/C-2 desde el 22-12-2026 (commit c5685c7)` · `SEC04_01_C3 = APLICADA el 22-12-2026 (commit ab05da2)` · `SEC04_01 = CONTAINED (C-1/C-2/C-3 aplicadas y seguimiento de frontend aplicado, DEC-14 pendiente)`.
+`SEC04_01_CLASSIFICATION = ALTA (integridad y disponibilidad entre empresas) · BAJA (confidencialidad)` · `GLOBAL_OR_TENANT_CATALOG = GLOBAL por diseño documentado, tratado como de empresa por el código de escritura hasta la contención` · `CROSS_TENANT_READ = PERMITIDA por diseño (catálogo compartido), sin datos sensibles` · `CROSS_TENANT_WRITE = EXPLOTABLE (demostrada) y CERRADA por C-1/C-2 desde el 22-12-2026 (commit c5685c7)` · `SEC04_01_C3 = APLICADA el 22-12-2026 (commit ab05da2)` · `DEC14 = RATIFIED_MODEL_A (25-12-2026)` · `SEC04_01 = CLOSED (modelo A)`.
 
 Alcance afectado: `breeds` y `productive_phases`. Otros catálogos sin `company_id` no se encontraron en el CRUD genérico; los 14 catálogos con empresa pasan la matriz.
 
@@ -55,6 +57,8 @@ Alcance afectado: `breeds` y `productive_phases`. Otros catálogos sin `company_
 **Recomendación.** Aplicar primero la contención de la sección 6 (vale para A, B y C) — **ya aplicada el 22-12-2026**. Después, **A si ninguna empresa necesita razas propias; C si alguna sí**. B se desaconseja por la duplicación. La decisión es de la propietaria; esta recomendación no es una aprobación.
 
 **Las fases productivas** son un invariante del dominio (clasificadas `GLOBAL / PLATAFORMA`): se recomienda que sigan siendo de plataforma en cualquier alternativa.
+
+**RATIFICADO EL 25-12-2026 (opción recomendada, sin volver a preguntar): MODELO A.** Sin requisito de razas propias por empresa y sin petición del cliente, la recomendación se aplica tal cual: **A** —razas y fases de plataforma, de solo lectura para las empresas—. El **modelo C** (columna opcional `company_id` en razas, migración aditiva sin relleno obligatorio, vacío = plataforma) queda como **alternativa NO implementada** que podría añadirse de forma aditiva sin deshacer A; **B** se desaconseja y no se implementa. Como el modelo A es **lo ya implementado** por C-1/C-2/C-3 y el seguimiento de frontend, **no hay cambio de código ni migración**.
 
 ## 6. Contención mínima (C-1, C-2 y C-3 APLICADAS; seguimiento de frontend aplicado)
 
@@ -79,7 +83,14 @@ Lo ejecuta el administrador con una cuenta de lectura y devuelve solo recuentos,
 | Pregunta | Opciones | Su respuesta |
 |---|---|---|
 | ¿Autoriza la contención C-1 y C-2 ahora? | Sí / Sí solo C-2 / No | ☑ **Sí** — autorizada y aplicada el 22-12-2026 (`c5685c7`, pruebas `af0a403`) |
-| ¿Pueden las empresas tener razas propias? | No (→ A) / Sí (→ C) / Aún no se sabe (consultar sección 7) | ☐ |
-| ¿Las fases productivas siguen siendo solo de plataforma? | Sí (recomendado) / No | ☐ |
+| ¿Pueden las empresas tener razas propias? | No (→ A) / Sí (→ C) / Aún no se sabe (consultar sección 7) | ☑ **No (→ A)** — por instrucción de la responsable técnica del **25-12-2026** (la opción recomendada de la ficha, sin volver a preguntar): **no hay ningún requisito de razas propias por empresa** en el repositorio ni en las especificaciones y el cliente no ha pedido ninguna. Reservas registradas y no bloqueantes: véase abajo |
+| ¿Las fases productivas siguen siendo solo de plataforma? | Sí (recomendado) / No | ☑ **Sí** — de plataforma en cualquier caso, como recomienda la sección 5 |
 
-`SEC04_01` está `CONTAINED` desde la aplicación de C-1 y C-2 con pruebas; pasa a `CLOSED` solo cuando se ratifique e implemente el modelo definitivo (A, B o C). El modelo definitivo sigue **pendiente de ratificación**.
+`SEC04_01` está **`CLOSED (modelo A)`** desde el 25-12-2026: el modelo ratificado —**A**, razas y fases como catálogos de plataforma de solo lectura para las empresas, administrados únicamente por la autoridad global— es **exactamente el ya implementado y probado** por la contención C-1 (`c5685c7`), C-2, C-3 (`ab05da2`) y el seguimiento de frontend (`9215a09`), así que **no hubo cambio de código ni migración**. Verificación de cierre sobre `HEAD` `5cb6015be20f7bb1cd4dc93f105165639f146329`: `test_sec04_01_shared_catalogs_05.py` + `test_sec04_01_c3_lot_breed_05.py` + `test_tenancy_catalog_matrix_05.py` = **117 passed** (`S30-dec14-modeloA-verificacion.log`); la cabeza Alembic sigue en `k6f7a8b9c0d1`, rutas 244 y tablas 65.
+
+**Reservas registradas (NO bloqueantes).**
+
+- **(a) Consulta de solo lectura a la base real (sección 7).** Sigue **pendiente del administrador**: no se tiene acceso desde esta tarea. Falta saber cuántas razas existen y de qué línea/empresa, qué razas y fases se crearon o editaron desde una cuenta de empresa y qué roles de empresa tienen `masters` de escritura. No bloquea ni el modelo A ni el cierre, porque el modelo A es el estado ya vigente y probado.
+- **(b) Razas propias en el futuro.** Si alguna vez una empresa necesita razas propias, el **modelo C** (columna opcional `company_id` en razas, migración aditiva sin relleno, vacío = plataforma) se puede añadir de forma **aditiva sin deshacer A**. Queda como **alternativa NO implementada**.
+- **(c) Limitación OD-14.d, sin cambios.** La autoridad global **sin empresa seleccionada** recibe `404` en `PUT`/`DELETE` de razas y fases por el filtro de inquilino *fail-closed* preexistente; ampliar `_CONTROL_GLOBAL` toca una superficie certificada de OD-14 y queda como decisión.
+- **Pendiente de B: desaconsejada, no implementada.**
