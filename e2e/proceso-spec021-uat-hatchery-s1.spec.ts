@@ -7,7 +7,7 @@
  */
 import { test, expect, type Page } from '@playwright/test'
 import {
-  API, cabeceraAdmin, crearEscenario, empresaActiva, hoy, registrar,
+  API, cabeceraAdmin, crearEscenario, crearGranjaDestino, empresaActiva, hoy, registrar,
   saldoEnIncubadora, sufijo, tipoDeCorreccion, type Escenario,
 } from '../test-support/e2e-api'
 import { entrar } from '../test-support/auth'
@@ -99,13 +99,16 @@ test('servidor · los envíos vacíos o sin cantidad se rechazan', async ({ requ
 })
 
 test('cadena · clasificación, carga, ovoscopia, transferencia, nacimiento y despacho', async ({ request }) => {
+  // `DEC-06` (`RR-42`): el despacho de pollitos declara su granja destino, propia de este
+  // despacho —el emparejamiento despacho↔recepción se hace por granja destino.
+  const destino = await crearGranjaDestino(request, cab, 'HS1')
   const pasos: Array<[string, any]> = [
     ['egg_reception_classification', { egg_movements: [{ egg_type: 'fertile', quantity: 950 }, { egg_type: 'dirty', quantity: 50 }] }],
     ['incubation_load', { hatchery_params: [{ hatchery_id: planta.id, incubator_id: incubadora.id, quantity_loaded: 900, temperature: 37.6, humidity: 55 }] }],
     ['ovoscopy', { egg_movements: [{ egg_type: 'infertile', quantity: 50 }], extra_data: { candling_day: 10 } }],
     ['transfer_to_hatcher', { hatchery_params: [{ hatchery_id: planta.id, hatcher_id: nacedora.id, quantity_transferred: 850 }] }],
     ['birth_registration', { bird_movements: [{ sex: 'mixed', quantity: 800 }], chicks_healthy: 780, chicks_weak: 20 }],
-    ['chick_dispatch', { bird_movements: [{ sex: 'mixed', quantity: 700 }] }],
+    ['chick_dispatch', { bird_movements: [{ sex: 'mixed', quantity: 700 }], destination_farm_id: destino }],
   ]
   for (const [tipo, extra] of pasos) {
     const r = await registrar(request, cab, { ...comun(), event_type: tipo, ...extra })

@@ -1660,3 +1660,26 @@ def exigir_destino_y_transporte_del_despacho(destination_hatchery_id, incubator_
         raise BusinessRuleViolation(MENSAJE_DESPACHO_SIN_DESTINO, "RR-40")
     if (destination_hatchery_id is not None or incubator_id is not None) and transport_id is None:
         raise BusinessRuleViolation(MENSAJE_TRANSPORTE_OBLIGATORIO_EN_DESPACHO, "RR-41")
+
+
+#: `DEC-06` (fase 1, ratificada): el despacho de pollitos declara su **granja** destino
+#: (`operational_events.destination_farm_id`), y ha de ser una granja de la empresa. El mensaje
+#: se lee en el formulario, junto al dato; el identificador de la regla viaja solo en
+#: `BusinessRuleViolation`.
+MENSAJE_DESPACHO_DE_POLLITOS_SIN_DESTINO = "Indique la granja destino del despacho de pollitos"
+
+
+def exigir_destino_del_despacho_de_pollitos(destination_farm_id) -> None:
+    """`DEC-06` · `RR-42`: el despacho de pollitos declara la granja propia a la que va.
+
+    Una sola regla, y solo para el **alta**: sin `destination_farm_id` el despacho de pollitos
+    no dice a dónde lleva las aves. La pertenencia de la granja a la empresa efectiva —y su
+    existencia— no se comprueba aquí: la verifica `verificar_ubicacion` (`BR-07`, `tenancy.py`)
+    antes que esta regla, con el mismo mensaje que para cualquier otra ubicación del evento.
+
+    **No es retroactiva**: se evalúa al crear el evento; un despacho histórico guardado sin
+    granja destino sigue siendo editable en sus demás campos, y la edición solo la exige cuando
+    se retira la granja que el despacho ya declaraba.
+    """
+    if destination_farm_id is None:
+        raise BusinessRuleViolation(MENSAJE_DESPACHO_DE_POLLITOS_SIN_DESTINO, "RR-42")

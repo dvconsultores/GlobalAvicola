@@ -78,6 +78,8 @@ from .validators import (
     validate_equipos_de_incubacion,
     # `DEC-11` / `DEC-10`: destino y transporte del despacho de huevos (`RR-40`, `RR-41`).
     exigir_destino_y_transporte_del_despacho,
+    # `DEC-06` (fase 1): la granja destino del despacho de pollitos (`RR-42`).
+    exigir_destino_del_despacho_de_pollitos,
 )
 from .semana import TIPOS_CON_FASE_DERIVADA, TIPOS_CON_SEMANA_DERIVADA, semana_productiva
 
@@ -1249,6 +1251,13 @@ class OperationsService:
                 raise BusinessRuleViolation("El evento requiere lote", "BR-07")
             await validate_incubation_load(self.db, data.lot_id, total)
         elif event_type == models.EventType.CHICK_DISPATCH:
+            # `DEC-06` (fase 1) · `RR-42`: el despacho de pollitos declara su **granja** destino, y
+            # la granja ha de ser de la empresa efectiva (`BR-07`, ya verificado en
+            # `verificar_ubicacion`). Va antes de `validate_chick_dispatch`: sin destino el
+            # rechazo es `RR-42` y no el saldo (`BR-04`). Solo en el alta — el `PUT` no la
+            # reevalúa (no es retroactiva) — y antes de cualquier `db.add`: una negativa no deja
+            # evento ni hijos.
+            exigir_destino_del_despacho_de_pollitos(data.destination_farm_id)
             # `GA-REM-005-E §E.3` · `R-174`: `B.2` exige cantidad > 0 al despacho de pollitos; el validador
             # rechaza 0 con `BR-04` y el servicio ya no lo salta (como la enmienda D con los huevos).
             if data.lot_id is None:
@@ -1554,6 +1563,13 @@ class OperationsService:
             await verificar_catalogo_de_empresa(
                 self.db, Hatchery, cambios["destination_hatchery_id"], self.company_id,
                 "Planta", exigir_activo=True)
+        # `DEC-06` (fase 1) · `RR-42`: retirar la granja destino de un despacho de pollitos que ya
+        # la declaraba lo deja sin destino, y la edición no es la puerta de atrás de la regla. Un
+        # despacho **histórico** guardado sin granja sigue editándose en sus demás campos: la
+        # regla no es retroactiva, y solo mira la granja que el despacho tenía.
+        if (tipo == models.EventType.CHICK_DISPATCH and "destination_farm_id" in cambios
+                and event.destination_farm_id is not None):
+            exigir_destino_del_despacho_de_pollitos(cambios["destination_farm_id"])
         if tipo == models.EventType.GRANDPARENT_IMPORT and any(k in cambios for k in ("extra_data", "supplier_id", "transport_id", "lot_id")):
             # `GA-REM-042` `AC-R152-17/18`: el plan se revalida sobre el candidato con las filas persistidas (`BR-22`)
             cand_extra = cambios["extra_data"] if "extra_data" in cambios else event.extra_data

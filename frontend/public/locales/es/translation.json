@@ -1349,6 +1349,7 @@
     "plantMismatchLot": "La planta del evento no coincide con la planta del lote",
     "dispatchDestinationRequired": "Indique el destino del despacho de huevos",
     "dispatchTransportRequired": "El transporte es obligatorio cuando los huevos se despachan a una planta incubadora",
+    "chickDispatchDestinationRequired": "Indique la granja destino del despacho de pollitos",
     "derivedWeek": "Semana {{n}}",
     "derivedWeekPending": "Se calcula al elegir el lote y la fecha",
     "derivedPhase": "Fase: {{name}}",

@@ -1349,6 +1349,7 @@
     "plantMismatchLot": "The event's plant does not match the plant of the lot",
     "dispatchDestinationRequired": "Enter the destination of the egg dispatch",
     "dispatchTransportRequired": "Transport is required when eggs are dispatched to a hatchery plant",
+    "chickDispatchDestinationRequired": "Select the destination farm for the chick dispatch",
     "derivedWeek": "Week {{n}}",
     "derivedWeekPending": "Calculated once the lot and the date are chosen",
     "derivedPhase": "Phase: {{name}}",

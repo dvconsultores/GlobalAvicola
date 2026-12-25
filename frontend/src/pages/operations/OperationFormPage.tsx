@@ -7,7 +7,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom'
 import { ChevronLeft, Plus, Trash2 } from 'lucide-react'
 import api from '../../services/api'
 import { useToast, getErrorMessage } from '../../components/Toast'
-import { serializarAlmacenamientoDeHuevos, serializarMovimientosDeAves, serializarMovimientosDeAlimento, serializarParamsDeIncubadora, identificadorDeOrdenSap, resolverUbicacionDelEvento, resolverStageDelAsistente, limpiarVacios, anclarCampoEnPrimeraFila, validarReglasDeNacimiento, validarObligatoriosDeOperacion, errorDeRecoleccionSinCantidad, errorDeMaquinaObligatoria, errorDePlantaDelLote, errorDeDestinoDeDespacho } from './operationPayload'
+import { serializarAlmacenamientoDeHuevos, serializarMovimientosDeAves, serializarMovimientosDeAlimento, serializarParamsDeIncubadora, identificadorDeOrdenSap, resolverUbicacionDelEvento, resolverStageDelAsistente, limpiarVacios, anclarCampoEnPrimeraFila, validarReglasDeNacimiento, validarObligatoriosDeOperacion, errorDeRecoleccionSinCantidad, errorDeMaquinaObligatoria, errorDePlantaDelLote, errorDeDestinoDeDespacho, errorDeDestinoDeDespachoDePollitos } from './operationPayload'
 import { hoyISO } from '../../utils/dates'
 import { maquinasDeLaPlanta, maquinaCompatible } from './hatcheryMachines'
 import TransportInspectionFields from './TransportInspectionFields'
@@ -625,6 +625,17 @@ export default function OperationFormPage() {
         })
         if (faltaDeDestino) {
           setUbicacionError(faltaDeDestino)
+          setSubmitting(false)
+          return
+        }
+        // `DEC-06` · `RR-42`: el despacho de pollitos declara su granja destino (granja propia).
+        // Espejo en cliente de la validación del servidor: se corta sin petición; el servidor
+        // sigue siendo la autoridad final.
+        const faltaDeGranjaDestino = errorDeDestinoDeDespachoDePollitos(data.event_type, {
+          destination_farm_id: (data as any).destination_farm_id,
+        })
+        if (faltaDeGranjaDestino) {
+          setUbicacionError(faltaDeGranjaDestino)
           setSubmitting(false)
           return
         }
@@ -1906,7 +1917,7 @@ export default function OperationFormPage() {
  <p className="text-xs text-slate-500">{t('operations.chickDispatchHint', 'Registra el despacho de pollitos desde la incubadora a la granja de engorde')}</p>
  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
  <div>
- <label className={lc}>{t('operations.destinationFarm', 'Granja destino')}</label>
+ <label className={lc}>{t('operations.destinationFarm', 'Granja destino')}{/*REQ*/}<span aria-hidden="true" className="text-red-500"> *</span></label>
  <SearchSelect
  value={watch('destination_farm_id' as any) ?? ''}
  onChange={(v) => setValue('destination_farm_id' as any, v ? Number(v) : undefined)}

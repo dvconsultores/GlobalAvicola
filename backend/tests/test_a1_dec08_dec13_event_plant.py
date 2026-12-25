@@ -292,6 +292,28 @@ async def _lote(esc, *, hatchery_id: int | None = None, empresa: str = "a") -> i
         await motor.dispose()
 
 
+async def _granja_destino(esc, empresa: str = "a") -> int:
+    """Una granja destino **propia y nueva por despacho** (`DEC-06` · `RR-42`).
+
+    El despacho de pollitos declara su granja destino, y el emparejamiento despacho↔recepción se
+    hace por esa granja: no se reutiliza ninguna granja compartida, que cruzaría vínculos entre
+    casos. Se siembra por ORM, como el lote, porque lo que se mide aquí es la operación.
+    """
+    from app.masters.models import Farm, FarmType
+
+    motor = create_async_engine(esc["url"])
+    try:
+        async with async_sessionmaker(motor, expire_on_commit=False)() as s:
+            granja = Farm(company_id=esc[empresa],
+                          name=f"{PREFIJO}FD-{uuid.uuid4().hex[:6]}",
+                          farm_type=FarmType.FATTENING, is_active=True)
+            s.add(granja)
+            await s.commit()
+            return granja.id
+    finally:
+        await motor.dispose()
+
+
 async def _op(http_client, esc, cuerpo: dict, usuario: str = "u_a"):
     return await http_client.post("/api/v1/operations", headers=_token(esc[usuario]),
                                   json=cuerpo)
@@ -504,7 +526,8 @@ async def test_dec08_17_despacho_de_pollitos_en_lote_con_planta_sin_granja_ni_ga
 
     La planta es la ubicación operativa del lote: `chick_dispatch` entra sin `farm_id` ni
     `house_id` cuando el lote declara planta, y en el mismo despacho sobre un lote **sin**
-    planta `BR-08` sigue siendo estricto.
+    planta `BR-08` sigue siendo estricto. La granja **destino** del despacho (`DEC-06` ·
+    `RR-42`) es otra cosa y sí se declara: la exime de ubicación la planta, no de destino.
     """
     lote = await _lote(esc813e, hatchery_id=esc813e["hat_a1"])
     assert (await _recepcion(http_client, esc813e, lote)).status_code == 201, "saldo fértil"
@@ -515,7 +538,8 @@ async def test_dec08_17_despacho_de_pollitos_en_lote_con_planta_sin_granja_ni_ga
     assert nacimiento.status_code == 201, nacimiento.text
 
     r = await _op(http_client, esc813e, _cuerpo(
-        lote, "chick_dispatch", bird_movements=[{"sex": "mixed", "quantity": 50}]))
+        lote, "chick_dispatch", bird_movements=[{"sex": "mixed", "quantity": 50}],
+        destination_farm_id=await _granja_destino(esc813e)))
     assert r.status_code == 201, r.text
     assert (r.json().get("farm_id"), r.json().get("house_id")) == (None, None), r.text
 

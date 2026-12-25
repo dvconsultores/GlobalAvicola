@@ -214,7 +214,29 @@ async def _eventos(esc, lote, tipo) -> int:
     return await _cuenta(esc, "SELECT count(*) FROM operational_events WHERE lot_id = :l AND event_type::text ILIKE :t", l=lote, t=tipo)
 
 
-def _cuerpo(esc, lote, tipo, n, *, granja, galpon, egg_type="fertile", **campos):
+async def _granja_destino(esc) -> int:
+    """`DEC-06` · `RR-42`: una granja **propia y nueva por despacho** para la empresa A.
+
+    El despacho de pollitos declara su granja destino y el emparejamiento despacho↔recepción se
+    hace por esa granja: no se reutiliza ninguna granja sembrada o compartida, que cruzaría
+    vínculos entre casos. El fixture la limpia por el prefijo `HUEVO-`.
+    """
+    from app.masters.models import Farm, FarmType
+
+    motor = create_async_engine(esc["url"])
+    try:
+        async with async_sessionmaker(motor, expire_on_commit=False)() as s:
+            granja = Farm(company_id=esc["a"], name=f"{PREFIJO}FD-{uuid.uuid4().hex[:6]}",
+                          farm_type=FarmType.FATTENING, is_active=True)
+            s.add(granja)
+            await s.flush()
+            await s.commit()
+            return granja.id
+    finally:
+        await motor.dispose()
+
+
+async def _cuerpo(esc, lote, tipo, n, *, granja, galpon, egg_type="fertile", **campos):
     cuerpo = {"lot_id": esc[lote], "event_type": tipo, "event_date": recent_event_date(), "farm_id": esc[granja], "house_id": esc[galpon]}
     if tipo == "incubation_load":
         # `DEC-04` (`RR-37`): la carga declara la incubadora de la planta del evento.
@@ -227,13 +249,18 @@ def _cuerpo(esc, lote, tipo, n, *, granja, galpon, egg_type="fertile", **campos)
         cuerpo["egg_movements"] = [{"egg_type": egg_type, "quantity": n}]
     if tipo == "egg_dispatch":
         cuerpo["destination_farm_id"] = esc["planta_a"]
+    if tipo == "chick_dispatch":
+        # `DEC-06` · `RR-42`: el despacho de pollitos declara su granja destino, propia y nueva por
+        # despacho. Sin ella el alta responde `RR-42` **antes** que el saldo, y la prueba dejaría
+        # de medir `BR-04` (solo setup; ninguna aserción cambia).
+        cuerpo["destination_farm_id"] = await _granja_destino(esc)
     cuerpo.update(campos)  # `RR-32`: la causa de la baja o del descarte viaja en el alta
     return cuerpo
 
 
 async def _op(http_client, esc, actor, lote, tipo, n, company_id=None, **kw):
     granja, galpon = ("planta_a", "galpon_p") if lote.startswith("lh") and lote != "lhb" else (("granja_b", "galpon_b") if lote in ("lhb", "lb") else ("granja_a", "galpon_a"))
-    return await http_client.post("/api/v1/operations", headers=_token(esc[actor], company_id), json=_cuerpo(esc, lote, tipo, n, granja=granja, galpon=galpon, **kw))
+    return await http_client.post("/api/v1/operations", headers=_token(esc[actor], company_id), json=await _cuerpo(esc, lote, tipo, n, granja=granja, galpon=galpon, **kw))
 
 
 async def _recolectar(http_client, esc, lote, n):

@@ -207,6 +207,28 @@ async def _cuenta(esc, sql: str, **params) -> int:
         await motor.dispose()
 
 
+async def _granja_destino(esc) -> int:
+    """`DEC-06` · `RR-42`: una granja **propia y nueva por despacho** para la empresa A.
+
+    El despacho de pollitos declara su granja destino y el emparejamiento despacho↔recepción se
+    hace por esa granja: no se reutiliza ninguna granja sembrada o compartida, que cruzaría
+    vínculos entre casos. El fixture la limpia por el prefijo `POPI-`.
+    """
+    from app.masters.models import Farm, FarmType
+
+    motor = create_async_engine(esc["url"])
+    try:
+        async with async_sessionmaker(motor, expire_on_commit=False)() as s:
+            granja = Farm(company_id=esc["a"], name=f"{PREFIJO}FD-{uuid.uuid4().hex[:6]}",
+                          farm_type=FarmType.FATTENING, is_active=True)
+            s.add(granja)
+            await s.flush()
+            await s.commit()
+            return granja.id
+    finally:
+        await motor.dispose()
+
+
 def _es_br(r, regla: str) -> bool:
     return r.status_code == 400 and r.json().get("rule") == regla
 
@@ -341,16 +363,21 @@ async def test_ac09_el_despacho_de_pollitos_no_supera_los_viables_reales(http_cl
     assert (await _decremento(http_client, esc, esc["lh"], "mortality_recording", 10)).status_code == 201
     assert (await _decremento(http_client, esc, esc["lh"], "cull_recording", 5)).status_code == 201
     assert await _saldo(esc, esc["lh"]) == 85
+    # `DEC-06` · `RR-42`: cada despacho declara su granja destino, propia y nueva. Sin ella el alta
+    # responde `RR-42` antes que el saldo y la prueba dejaría de medir `BR-04`.
     r = await http_client.post("/api/v1/operations", headers=_token(esc["actor_a"]),
-                               json=_cuerpo(esc, esc["lh"], "chick_dispatch", 90, granja=esc["granja_a"], galpon=esc["galpon_a"]))
+                               json=_cuerpo(esc, esc["lh"], "chick_dispatch", 90, granja=esc["granja_a"], galpon=esc["galpon_a"],
+                                            extra={"destination_farm_id": await _granja_destino(esc)}))
     assert _es_br(r, "BR-04"), f"despacho de 90 con 85 viables aceptado: {r.status_code} {r.text}"
     assert await _saldo(esc, esc["lh"]) == 85
     r = await http_client.post("/api/v1/operations", headers=_token(esc["actor_a"]),
-                               json=_cuerpo(esc, esc["lh"], "chick_dispatch", 85, granja=esc["granja_a"], galpon=esc["galpon_a"]))
+                               json=_cuerpo(esc, esc["lh"], "chick_dispatch", 85, granja=esc["granja_a"], galpon=esc["galpon_a"],
+                                            extra={"destination_farm_id": await _granja_destino(esc)}))
     assert r.status_code == 201, r.text
     assert await _saldo(esc, esc["lh"]) == 0
     r = await http_client.post("/api/v1/operations", headers=_token(esc["actor_a"]),
-                               json=_cuerpo(esc, esc["lh"], "chick_dispatch", 1, granja=esc["granja_a"], galpon=esc["galpon_a"]))
+                               json=_cuerpo(esc, esc["lh"], "chick_dispatch", 1, granja=esc["granja_a"], galpon=esc["galpon_a"],
+                                            extra={"destination_farm_id": await _granja_destino(esc)}))
     assert _es_br(r, "BR-04"), f"{r.status_code} {r.text}"
 
 

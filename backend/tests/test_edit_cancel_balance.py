@@ -258,7 +258,29 @@ def _ubicacion(lote: str):
     return "granja_a", "galpon_a"
 
 
-def _cuerpo(esc, lote, tipo, n, *, egg_type="fertile"):
+async def _granja_destino(esc) -> int:
+    """`DEC-06` · `RR-42`: una granja **propia y nueva por despacho** para la empresa A.
+
+    El despacho de pollitos declara su granja destino y el emparejamiento despacho↔recepción se
+    hace por esa granja: no se reutiliza ninguna granja sembrada o compartida, que cruzaría
+    vínculos entre casos. El fixture la limpia por el prefijo `MUTA-`.
+    """
+    from app.masters.models import Farm, FarmType
+
+    motor = create_async_engine(esc["url"])
+    try:
+        async with async_sessionmaker(motor, expire_on_commit=False)() as s:
+            granja = Farm(company_id=esc["a"], name=f"{PREFIJO}FD-{uuid.uuid4().hex[:6]}",
+                          farm_type=FarmType.FATTENING, is_active=True)
+            s.add(granja)
+            await s.flush()
+            await s.commit()
+            return granja.id
+    finally:
+        await motor.dispose()
+
+
+async def _cuerpo(esc, lote, tipo, n, *, egg_type="fertile"):
     granja, galpon = _ubicacion(lote)
     cuerpo = {"lot_id": esc[lote], "event_type": tipo, "event_date": recent_event_date(), "farm_id": esc[granja], "house_id": esc[galpon]}
     if tipo == "incubation_load":
@@ -286,11 +308,16 @@ def _cuerpo(esc, lote, tipo, n, *, egg_type="fertile"):
         # `planta_a` el despacho se casaba con la recepción de `lh*` y `GA-REM-031-A` (`R-178`) deniega
         # mover un evento casado antes de mirar el saldo (solo setup; `AC-R173-02/04` intactos).
         cuerpo["destination_farm_id"] = esc["granja_a"]
+    if tipo == "chick_dispatch":
+        # `DEC-06` · `RR-42`: el despacho de pollitos declara su granja destino, propia y nueva por
+        # despacho. Sin ella el alta responde `RR-42` **antes** que el saldo, y estas pruebas
+        # dejarían de medir `BR-04` (solo setup; ninguna aserción cambia).
+        cuerpo["destination_farm_id"] = await _granja_destino(esc)
     return cuerpo
 
 
 async def _op(http_client, esc, actor, lote, tipo, n, company_id=None, **kw):
-    return await http_client.post("/api/v1/operations", headers=_token(esc[actor], company_id), json=_cuerpo(esc, lote, tipo, n, **kw))
+    return await http_client.post("/api/v1/operations", headers=_token(esc[actor], company_id), json=await _cuerpo(esc, lote, tipo, n, **kw))
 
 
 async def _alta(http_client, esc, lote, tipo, n) -> int:

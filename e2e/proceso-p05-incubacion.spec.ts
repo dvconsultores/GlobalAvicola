@@ -14,7 +14,8 @@
 import { test, expect } from '@playwright/test'
 import {
   API, cabeceraAdmin, cabeceraAdminEnOtraEmpresa, cabeceraAprobador, cabeceraOtraEmpresa,
-  crearEscenario, crearMaestros, crearMaquinasDePlanta, empresaActiva, hoy, registrar, saldoEnIncubadora,
+  crearEscenario, crearMaestros, crearGranjaDestino, crearMaquinasDePlanta, empresaActiva, hoy, registrar,
+  saldoEnIncubadora,
 } from '../test-support/e2e-api'
 
 const P = 'P05'
@@ -66,6 +67,9 @@ test.describe('P-05 · Incubación', () => {
     // `DEC-04` (`RR-37`): la carga declara la incubadora y la transferencia la nacedora de la planta.
     const maquinas = await crearMaquinasDePlanta(request, cab, P)
     const comun = { lot_id: esc.lotId, farm_id: esc.farmId, house_id: esc.houseId, event_date: hoy() }
+    // `DEC-06` (`RR-42`): el despacho de pollitos declara su granja destino, propia de este
+    // despacho —el emparejamiento despacho↔recepción se hace por granja destino.
+    const destino = await crearGranjaDestino(request, cab, P)
 
     const pasos: Array<[string, any]> = [
       ['hatchery_inspection', { inspection_details: [{ parameter: 'temperatura', value: '24' }] }],
@@ -77,7 +81,7 @@ test.describe('P-05 · Incubación', () => {
       // `BR-21` (`GA-REM-021-C` / `B13`): sanos + débiles explícitos (Σ ≤ nacidos).
       ['birth_registration', { bird_movements: [{ sex: 'mixed', quantity: 800 }],
                                chicks_healthy: 780, chicks_weak: 20 }],
-      ['chick_dispatch', { bird_movements: [{ sex: 'mixed', quantity: 700 }] }],
+      ['chick_dispatch', { bird_movements: [{ sex: 'mixed', quantity: 700 }], destination_farm_id: destino }],
     ]
 
     const fallidos: string[] = []

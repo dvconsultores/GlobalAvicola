@@ -2,10 +2,12 @@
 
 `SPEC 021` C1..C3 (HAT-S1-11 · X-01): despacho de pollitos, nacimiento ya consumido y `BR-21`.
 """
+import uuid
+
 import pytest
 
 from app import database
-from app.masters.models import BirdTypeEnum, Lot, LotStatus
+from app.masters.models import BirdTypeEnum, Farm, FarmType, Lot, LotStatus
 from tests.owner_decisions_support import tipo_de_correccion
 from tests.time_reference import recent_event_date
 
@@ -17,6 +19,23 @@ async def _lote(codigo, seeded_ids) -> int:
         s.add(lote)
         await s.commit()
         return lote.id
+
+
+async def _granja_destino(seeded_ids) -> int:
+    """`DEC-06` · `RR-42`: una granja **propia y nueva por despacho**.
+
+    El despacho de pollitos declara su granja destino y el emparejamiento despacho↔recepción se
+    hace por esa granja: no se reutiliza la granja sembrada —compartida con el resto de la
+    suite—, que cruzaría vínculos entre casos.
+    """
+    async with database.async_session() as s:
+        granja = Farm(company_id=seeded_ids["company_id"],
+                      name=f"HS1-COR FDA-{uuid.uuid4().hex[:6]}",
+                      code=f"HS1-COR-FD-{uuid.uuid4().hex[:6].upper()}",
+                      farm_type=FarmType.FATTENING, is_active=True)
+        s.add(granja)
+        await s.commit()
+        return granja.id
 
 
 async def _alta(client, cab, cuerpo):
@@ -33,9 +52,11 @@ async def _nacimiento(client, cab, lot_id, nacidos, sanos, debiles=0):
 
 
 async def _despacho(client, cab, lot_id, seeded_ids, cantidad):
+    # `DEC-06` · `RR-42`: el despacho de pollitos declara su granja destino, propia y nueva.
     return await _alta(client, cab, {
         "lot_id": lot_id, "event_type": "chick_dispatch", "event_date": recent_event_date(),
         "farm_id": seeded_ids["farm_id"], "house_id": seeded_ids["house_id"],
+        "destination_farm_id": await _granja_destino(seeded_ids),
         "bird_movements": [{"sex": "mixed", "quantity": cantidad}]})
 
 

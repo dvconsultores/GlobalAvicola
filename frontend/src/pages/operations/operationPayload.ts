@@ -390,6 +390,30 @@ export function errorDeDestinoDeDespacho(
   return null
 }
 
+// ============================================================
+// `DEC-06` (fase 1) · `RR-42` — el destino del despacho de pollitos
+// ============================================================
+
+/**
+ * `DEC-06` / `RR-42`: el despacho de pollitos declara su granja destino —una granja propia de la
+ * empresa, `destination_farm_id`—. Espejo en cliente de la validación del servidor: sin granja
+ * destino no hay despacho de pollitos que describir. El mensaje ratificado es el mismo en ambos
+ * lados.
+ *
+ * Devuelve la clave i18n del mensaje ratificado, o `null` si el envío puede viajar. Ningún otro
+ * evento pasa por esta regla; el servidor sigue siendo la autoridad final.
+ */
+export function errorDeDestinoDeDespachoDePollitos(
+  eventType: string | null | undefined,
+  valores: { destination_farm_id?: number | null } | null | undefined,
+): string | null {
+  if (eventType !== 'chick_dispatch') return null
+  if (!idDeclarado(valores?.destination_farm_id)) {
+    return 'operations.chickDispatchDestinationRequired'
+  }
+  return null
+}
+
 /**
  * `RR-28`: ¿la inspección de granja trae algo sustantivo? Un valor numérico, una condición de cama,
  * notas, un equipo observado o una observación general. Los valores por defecto de la UI no cuentan.

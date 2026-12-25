@@ -50,6 +50,21 @@ async def _evento(client, headers, **cuerpo):
     return await client.post("/api/v1/operations", headers=headers, json=cuerpo)
 
 
+async def _granja_destino(client, headers, company_id: int, marca: str = "CUT2-DEST") -> int:
+    """Una granja destino **propia y nueva por despacho** (`DEC-06` · `RR-42`).
+
+    El despacho de pollitos declara su granja destino, y el emparejamiento despacho↔recepción se
+    hace por esa granja: no se reutiliza ninguna granja sembrada o compartida, que cruzaría
+    vínculos entre casos. Sin recepciones en un lote de esta granja no hay vínculo automático.
+    """
+    sufijo = uuid.uuid4().hex[:6]
+    r = await client.post("/api/v1/masters/farms", headers=headers, json={
+        "company_id": company_id, "name": f"CUT2 Granja destino despacho {sufijo}",
+        "code": f"{marca}-{sufijo}"})
+    assert r.status_code in (200, 201), r.text
+    return r.json()["id"]
+
+
 async def _fila(client, headers, batch_id: int, lot_id: int) -> dict:
     rec = (await client.get(f"/api/v1/cutover-batches/{batch_id}/reconciliation", headers=headers)).json()
     return next(f for f in rec["lots"] if f["lot_id"] == lot_id)
@@ -106,12 +121,9 @@ async def test_breeder_cria_y_produccion(auth_headers, http_client, seeded_ids):
     assert r.status_code == 201, r.text
     # `RR-40`: el alta del despacho declara destino. Granja propia del caso y sin recepciones:
     # el vínculo automático exige una recepción en un lote de la granja declarada.
-    destino = await http_client.post("/api/v1/masters/farms", headers=auth_headers, json={
-        "company_id": seeded_ids["company_id"], "name": "CUT2 Granja destino despacho",
-        "code": f"CUT2-DEST-{uuid.uuid4().hex[:6]}"})
-    assert destino.status_code in (200, 201), destino.text
+    destino = await _granja_destino(http_client, auth_headers, seeded_ids["company_id"])
     r = await _evento(http_client, auth_headers, lot_id=prod, event_type="egg_dispatch", event_date=recent_event_date(),
-                      farm_id=ids["farm_id"], house_id=ids["house_id"], destination_farm_id=destino.json()["id"],
+                      farm_id=ids["farm_id"], house_id=ids["house_id"], destination_farm_id=destino,
                       egg_movements=[{"egg_type": "fertile", "quantity": 5000}])
     assert r.status_code == 201, r.text
     f = await _fila(http_client, auth_headers, b, prod)
@@ -144,12 +156,17 @@ async def test_hatchery_siguiente_paso_de_incubacion(auth_headers, http_client, 
     # cargas post-corte. Saldo recibido→cargado = 0.
     assert f["current"]["eggs_available_hatchery"] == 0 and f["current"]["eggs_in_process"] == 10000
     # Pollitos ya nacidos y disponibles al corte se despachan (viables = 500 + nacimientos − salidas).
-    # BR-08: el despacho declara la granja/galpón de destino.
+    # BR-08: el despacho declara la granja/galpón de destino · `RR-42`: y la granja destino propia
+    # del despacho, una por despacho para no compartir el emparejamiento despacho↔recepción.
     r = await _evento(http_client, auth_headers, lot_id=l2, event_type="chick_dispatch", event_date=recent_event_date(),
-                      farm_id=ids["farm_id"], house_id=ids["house_id"], bird_movements=[{"sex": "mixed", "quantity": 300, "avg_weight": 40.0}])
+                      farm_id=ids["farm_id"], house_id=ids["house_id"],
+                      destination_farm_id=await _granja_destino(http_client, auth_headers, seeded_ids["company_id"]),
+                      bird_movements=[{"sex": "mixed", "quantity": 300, "avg_weight": 40.0}])
     assert r.status_code == 201, r.text
     r = await _evento(http_client, auth_headers, lot_id=l2, event_type="chick_dispatch", event_date=recent_event_date(),
-                      farm_id=ids["farm_id"], house_id=ids["house_id"], bird_movements=[{"sex": "mixed", "quantity": 201, "avg_weight": 40.0}])
+                      farm_id=ids["farm_id"], house_id=ids["house_id"],
+                      destination_farm_id=await _granja_destino(http_client, auth_headers, seeded_ids["company_id"]),
+                      bird_movements=[{"sex": "mixed", "quantity": 201, "avg_weight": 40.0}])
     assert r.status_code == 400 and r.json().get("rule") == "BR-04", r.text
     f = await _fila(http_client, auth_headers, b, l2)
     assert f["opening"]["hatchery"]["chicks_available"] == 500 and f["post"]["chicks_dispatched"] == 300
